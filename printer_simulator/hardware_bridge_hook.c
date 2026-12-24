@@ -21,6 +21,7 @@
 #include <linux/gpio.h>
 
 #include <sys/mman.h>
+#include <stdint.h>
 #include <time.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -39,6 +40,8 @@ static int   (*real_close)(int)                    = NULL;
 static int   (*real_ioctl)(int, unsigned long, ...) = NULL;
 static int   (*real_access)(const char*, int)      = NULL;
 static ssize_t (*real_pread)(int, void*, size_t, off_t) = NULL;
+static int   (*real_clock_gettime)(clockid_t, struct timespec*) = NULL;
+static int   (*real_timer_settime)(timer_t, int, const struct itimerspec*, struct itimerspec*) = NULL;
 
 static void init_real_funcs(void) {
     if (!real_open)   real_open   = dlsym(RTLD_NEXT, "open");
@@ -46,6 +49,8 @@ static void init_real_funcs(void) {
     if (!real_ioctl)  real_ioctl  = dlsym(RTLD_NEXT, "ioctl");
     if (!real_access) real_access = dlsym(RTLD_NEXT, "access");
     if (!real_pread)  real_pread  = dlsym(RTLD_NEXT, "pread");
+    if (!real_clock_gettime) real_clock_gettime = dlsym(RTLD_NEXT, "clock_gettime");
+    if (!real_timer_settime) real_timer_settime = dlsym(RTLD_NEXT, "timer_settime");
 }
 
 
@@ -116,7 +121,8 @@ static int hw_debug(void) {
 #define SLOW_CALL_MS 1.0
 static double hw_now_ms(void) {
     struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
+    init_real_funcs();
+    real_clock_gettime(CLOCK_MONOTONIC, &t);
     return (double)t.tv_sec * 1e3 + (double)t.tv_nsec / 1e6;
 }
 
@@ -282,6 +288,68 @@ static void write_value(const char *key, int value) {
 }
 
 
+
+// ─────────────────────────────────────────────────────────
+// clock_gettime(), timer_settime() — the clock of the simulated MCU
+// ─────────────────────────────────────────────────────────
+
+// On a real MCU the clock and the CPU can't get out of step. Here the host can wake or run the
+// process milliseconds late while CLOCK_MONOTONIC runs on. In a VM that is normal after a sleep
+// of 10 ms, even with SCHED_FIFO and locked memory. Klipper then finds its steps too late and
+// shuts down with "Stepper too far in past". So the MCU gets a clock that stands still while the
+// process does: if the process is later than MAX_LATE_NS, the clock falls behind by the excess.
+// It then runs 1/CATCH_UP faster until it is level with CLOCK_MONOTONIC again. Klippy sees no
+// lasting drift, only the kind of jitter that a slow serial line causes as well.
+#define NS 1000000000LL
+#define MAX_LATE_NS 400000LL       // must stay well below the 1 ms that Klipper tolerates
+#define CATCH_UP 8
+#define REPORT_STALL_NS 20000000LL
+static int64_t clk_real = 0;       // CLOCK_MONOTONIC at the last reading, 0 until the MCU starts
+static int64_t clk_mcu = 0;        // the MCU time given for it
+static int64_t clk_deadline = 0;   // MCU time at which the armed timer fires, 0 if it has fired
+
+int clock_gettime(clockid_t id, struct timespec *ts) {
+    init_real_funcs();
+    int ret = real_clock_gettime(id, ts);
+    if (ret || id != CLOCK_MONOTONIC || !clk_real) return ret;
+    int64_t real = ts->tv_sec * NS + ts->tv_nsec;
+    int64_t elapsed = real - clk_real, behind = clk_real - clk_mcu;
+    int64_t now = clk_mcu + elapsed + (elapsed / CATCH_UP < behind ? elapsed / CATCH_UP : behind);
+    // The MCU sleeps until the deadline. Without one it is busy and reads the clock all the time.
+    int64_t latest = (clk_deadline > clk_mcu ? clk_deadline : clk_mcu) + MAX_LATE_NS;
+    if (now > latest) {
+        if (now - latest >= REPORT_STALL_NS)
+            fprintf(stderr, "[fake_hw] host held up the MCU for %.1f ms\n", (now - latest) / 1e6);
+        now = latest;
+    }
+    if (now >= clk_deadline) clk_deadline = 0;
+    clk_real = real;
+    clk_mcu = now;
+    ts->tv_sec = now / NS;
+    ts->tv_nsec = now % NS;
+    return 0;
+}
+
+int timer_settime(timer_t id, int flags, const struct itimerspec *new, struct itimerspec *old) {
+    init_real_funcs();
+    if (!clk_real) {
+        struct timespec now;
+        real_clock_gettime(CLOCK_MONOTONIC, &now);
+        clk_real = clk_mcu = now.tv_sec * NS + now.tv_nsec;
+    }
+    // Klipper only uses absolute times. A time in the past means "fire now".
+    struct itimerspec it = *new;
+    clk_deadline = it.it_value.tv_sec * NS + it.it_value.tv_nsec;
+    int64_t wait = clk_deadline - clk_mcu, behind = clk_real - clk_mcu;
+    if (wait > 0) {
+        // The same catching up as in clock_gettime(), solved for the time that has to elapse
+        int64_t gain = wait / (CATCH_UP + 1);
+        int64_t fires = clk_real + wait - (gain < behind ? gain : behind);
+        it.it_value.tv_sec = fires / NS;
+        it.it_value.tv_nsec = fires % NS;
+    }
+    return real_timer_settime(id, flags, &it, old);
+}
 
 // ─────────────────────────────────────────────────────────
 // open()
