@@ -87,6 +87,49 @@ longer moves on common CPUs (see #43); it is meant for special tests.
 
 ---
 
+## Local tests and CI
+`./vkp` builds the image from this checkout and runs one printer for automated tests. Its ports
+are published on `127.0.0.1` only. The first start builds the image, which takes a few minutes.
+
+| Command | What it does |
+|---|---|
+| `./vkp start` | Start, and wait until Klipper is ready |
+| `./vkp stop` | Stop. Files, history and settings stay |
+| `./vkp reset` | Delete the printer's data and start a new one (about 10 s) |
+| `./vkp health` | Print the state. Exit code 0 when Klipper is ready |
+| `./vkp logs [lines]` | Show the end of `klippy.log` |
+| `./vkp build` | Rebuild the image |
+
+Moonraker is then at `http://127.0.0.1:7125`. `VKP_PORT` and `VKP_WEBCAM_PORT` change the ports.
+
+Klipper, Moonraker and the other sources are pinned to commits in the `Dockerfile`. To test
+another Moonraker, name a tag or commit: `MOONRAKER_REF=v0.11.0 ./vkp build && ./vkp start`.
+`scripts/update_pins.sh` moves the pins to the newest commits that are more than 3 days old. Run
+`./vkp build`, `./vkp reset` and the tests after it.
+
+The tests in `tests/` check the printer itself:
+
+```bash
+uv run --no-project --with pytest pytest tests -m "not slow"
+```
+
+A test suite for a Moonraker client needs three steps, on a computer and in a CI job:
+
+```bash
+./vkp reset
+MOONRAKER_URL=http://127.0.0.1:7125 pytest path/to/live/tests
+./vkp stop
+```
+
+### Limits
+* The host or VM runs the simulated MCU late now and then. Its clock then waits, at most 100 ms
+  behind real time, and `/tmp/klipper_mcu*` in the container says once a minute how much. Longer
+  delays, such as a computer that sleeps, shut Klipper down with "Rescheduled timer in the past".
+  `FIRMWARE_RESTART` or `./vkp reset` brings it back.
+* A print takes as long as on a real printer. It can't run faster than real time.
+
+---
+
 ## Configure a Dummy-Webcam
 To configure a dummy-webcam, use the following URLs:
    * Stream: `http://localhost:8110/?action=stream`
