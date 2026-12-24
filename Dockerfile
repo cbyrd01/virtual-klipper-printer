@@ -166,5 +166,9 @@ COPY --chown=printer:printer ./example-configs/ ./example-configs/
 # copy one image as placeholder
 COPY --chown=printer:printer ./mjpg_streamer_images/image0.jpg ./mjpg_streamer_images/image0.jpg
 
+# Healthy means that Moonraker answers and Klipper is ready
+HEALTHCHECK --interval=10s --timeout=5s --start-period=60s --start-interval=1s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:7125/printer/info | grep -q '"state": *"ready"'
+
 USER printer
 ENTRYPOINT ["/bin/start"]
