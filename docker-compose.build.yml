@@ -4,5 +4,8 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        KLIPPER_REPO: ${KLIPPER_REPO:-https://github.com/Klipper3d/klipper.git}
-    
+        # Taken from the environment or an .env file. An unset one uses the Dockerfile's default.
+        - KLIPPER_REPO
+        - KLIPPER_REF
+        - MOONRAKER_REPO
+        - MOONRAKER_REF

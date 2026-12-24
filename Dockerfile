@@ -22,9 +22,12 @@ WORKDIR /home/printer
 
 ### Prepare our applications
 #### Klipper
+# Sources are pinned to a commit so that a rebuild gives the same printer. The clones keep the
+# history without file contents: Klipper and Moonraker derive their version from the git tags.
 ARG KLIPPER_REPO=https://github.com/Klipper3d/klipper.git
-ENV KLIPPER_REPO=${KLIPPER_REPO}
-RUN git clone --depth 1 ${KLIPPER_REPO} /home/printer/klipper \
+ARG KLIPPER_REF=9ef7a5b018ce7e5c35ea1a5f25ffe332d9bf9247
+RUN git clone --filter=blob:none --no-checkout ${KLIPPER_REPO} /home/printer/klipper \
+    && git -C /home/printer/klipper checkout -q -B master ${KLIPPER_REF} \
     && virtualenv -p /usr/local/bin/python3 /home/printer/python-env \
     && /home/printer/python-env/bin/pip install --no-cache-dir -r /home/printer/klipper/scripts/klippy-requirements.txt
 
@@ -54,21 +57,30 @@ RUN cd /home/printer/klipper \
     && make clean
 
 #### Simulavr (MCU_TYPE=avr)
-RUN git clone -b master https://git.savannah.nongnu.org/git/simulavr.git /home/printer/simulavr \
+ARG SIMULAVR_REF=32985f745c237bf8dcd2718235d01c8b1fb0491d
+RUN git clone https://git.savannah.nongnu.org/git/simulavr.git /home/printer/simulavr \
     && cd /home/printer/simulavr \
+    && git checkout -q -B master ${SIMULAVR_REF} \
     && make python \
     && make build
 
 #### Moonraker
-RUN git clone --depth 1 https://github.com/Arksine/moonraker \
+ARG MOONRAKER_REPO=https://github.com/Arksine/moonraker.git
+ARG MOONRAKER_REF=a07e982a14f77f0bedc15d991df6494abdcf191d
+RUN git clone --filter=blob:none --no-checkout ${MOONRAKER_REPO} /home/printer/moonraker \
+    && git -C /home/printer/moonraker checkout -q -B master ${MOONRAKER_REF} \
     && /home/printer/python-env/bin/pip install --no-cache-dir -r /home/printer/moonraker/scripts/moonraker-requirements.txt
 
 #### Moonraker Timelapse
-RUN git clone https://github.com/mainsail-crew/moonraker-timelapse
+ARG TIMELAPSE_REF=c7fff11e542b95e0e15b8bb1443cea8159ac0274
+RUN git clone https://github.com/mainsail-crew/moonraker-timelapse \
+    && git -C moonraker-timelapse checkout -q -B main ${TIMELAPSE_REF}
 
 #### MJPG-Streamer
-RUN git clone --depth 1 https://github.com/jacksonliam/mjpg-streamer \
+ARG MJPG_STREAMER_REF=310b29f4a94c46652b20c4b7b6e5cf24e532af39
+RUN git clone https://github.com/jacksonliam/mjpg-streamer \
     && cd mjpg-streamer \
+    && git checkout -q -B master ${MJPG_STREAMER_REF} \
     && cd mjpg-streamer-experimental \
     && mkdir _build \
     && cd _build \
