@@ -298,15 +298,39 @@ static void write_value(const char *key, int value) {
 // of 10 ms, even with SCHED_FIFO and locked memory. Klipper then finds its steps too late and
 // shuts down with "Stepper too far in past". So the MCU gets a clock that stands still while the
 // process does: if the process is later than MAX_LATE_NS, the clock falls behind by the excess.
-// It then runs 1/CATCH_UP faster until it is level with CLOCK_MONOTONIC again. Klippy sees no
-// lasting drift, only the kind of jitter that a slow serial line causes as well.
+// It then runs 1/CATCH_UP faster until it is level with CLOCK_MONOTONIC again.
+//
+// The clock never falls more than MAX_BEHIND_NS behind. Longer delays, such as a paused container
+// or a sleeping computer, reach Klipper as they are and its own checks shut the printer down.
+// Every minute the log says how often and how long the clock was held.
 #define NS 1000000000LL
 #define MAX_LATE_NS 400000LL       // must stay well below the 1 ms that Klipper tolerates
 #define CATCH_UP 8
-#define REPORT_STALL_NS 20000000LL
+#define MAX_BEHIND_NS 100000000LL  // Klipper's own limit for "Rescheduled timer in the past"
+#define REPORT_NS (60 * NS)
 static int64_t clk_real = 0;       // CLOCK_MONOTONIC at the last reading, 0 until the MCU starts
 static int64_t clk_mcu = 0;        // the MCU time given for it
 static int64_t clk_deadline = 0;   // MCU time at which the armed timer fires, 0 if it has fired
+static int64_t held_since = 0, held_sum = 0, held_longest = 0, held_behind = 0;
+static int held_count = 0;
+
+static void count_hold(int64_t held, int64_t behind) {
+    held_count++;
+    held_sum += held;
+    if (held > held_longest) held_longest = held;
+    if (behind > held_behind) held_behind = behind;
+}
+
+static void report_holds(int64_t real) {
+    if (real - held_since < REPORT_NS) return;
+    if (held_count)
+        fprintf(stderr, "[fake_hw] MCU clock held %d times in %.0f s: %.1f ms in total, "
+                "longest %.1f ms, at most %.1f ms behind real time\n", held_count,
+                (real - held_since) / 1e9, held_sum / 1e6, held_longest / 1e6, held_behind / 1e6);
+    held_since = real;
+    held_sum = held_longest = held_behind = 0;
+    held_count = 0;
+}
 
 int clock_gettime(clockid_t id, struct timespec *ts) {
     init_real_funcs();
@@ -317,11 +341,12 @@ int clock_gettime(clockid_t id, struct timespec *ts) {
     int64_t now = clk_mcu + elapsed + (elapsed / CATCH_UP < behind ? elapsed / CATCH_UP : behind);
     // The MCU sleeps until the deadline. Without one it is busy and reads the clock all the time.
     int64_t latest = (clk_deadline > clk_mcu ? clk_deadline : clk_mcu) + MAX_LATE_NS;
+    if (latest < real - MAX_BEHIND_NS) latest = real - MAX_BEHIND_NS;
     if (now > latest) {
-        if (now - latest >= REPORT_STALL_NS)
-            fprintf(stderr, "[fake_hw] host held up the MCU for %.1f ms\n", (now - latest) / 1e6);
+        count_hold(now - latest, real - latest);
         now = latest;
     }
+    report_holds(real);
     if (now >= clk_deadline) clk_deadline = 0;
     clk_real = real;
     clk_mcu = now;
@@ -335,7 +360,7 @@ int timer_settime(timer_t id, int flags, const struct itimerspec *new, struct it
     if (!clk_real) {
         struct timespec now;
         real_clock_gettime(CLOCK_MONOTONIC, &now);
-        clk_real = clk_mcu = now.tv_sec * NS + now.tv_nsec;
+        clk_real = clk_mcu = held_since = now.tv_sec * NS + now.tv_nsec;
     }
     // Klipper only uses absolute times. A time in the past means "fire now".
     struct itimerspec it = *new;
