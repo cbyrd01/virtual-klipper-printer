@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Runs the virtual printer for local tests and CI. See "Local tests and CI" in README.md.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+export COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml:docker-compose.local.yml
+PORT="${VKP_PORT:-7125}"
+
+case "${1:-}" in
+  start)  # build if needed, start, and wait until Klipper is ready
+    docker compose up -d --wait --wait-timeout 120
+    echo "Moonraker: http://127.0.0.1:${PORT}"
+    ;;
+  stop)   # keeps the printer's files, history and settings
+    docker compose stop
+    ;;
+  reset)  # new printer: deletes the data volume, then starts
+    docker compose down --volumes
+    exec ./vkp start
+    ;;
+  build)  # rebuild, e.g. MOONRAKER_REF=v0.11.0 ./vkp build
+    docker compose build
+    ;;
+  health) # exit code 0 when Klipper is ready
+    curl -fsS -m 5 "http://127.0.0.1:${PORT}/printer/info"
+    echo
+    curl -fsS -m 5 "http://127.0.0.1:${PORT}/printer/info" | grep -q '"state": *"ready"'
+    ;;
+  logs)
+    docker compose exec printer tail -n "${2:-100}" printer_data/logs/klippy.log
+    ;;
+  *)
+    echo "usage: ./vkp start|stop|reset|build|health|logs [lines]" >&2
+    exit 2
+    ;;
+esac

@@ -1,0 +1,14 @@
+# A self-contained printer for local tests and CI, used by ./vkp:
+# built from this checkout, reachable from this machine only, data in a volume of its own.
+name: vkp
+services:
+  printer:
+    image: virtual-klipper-printer:${VKP_TAG:-local}
+    container_name: ${VKP_NAME:-vkp-printer}
+    ports: !override
+      - "127.0.0.1:${VKP_PORT:-7125}:7125"
+      - "127.0.0.1:${VKP_WEBCAM_PORT:-8110}:8080"
+    volumes: !override
+      - printer_data:/home/printer/printer_data
+volumes:
+  printer_data:
