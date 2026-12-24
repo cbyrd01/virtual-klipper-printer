@@ -28,8 +28,8 @@ ARG KLIPPER_REPO=https://github.com/Klipper3d/klipper.git
 ARG KLIPPER_REF=9ef7a5b018ce7e5c35ea1a5f25ffe332d9bf9247
 RUN git clone --filter=blob:none --no-checkout ${KLIPPER_REPO} /home/printer/klipper \
     && git -C /home/printer/klipper checkout -q -B master ${KLIPPER_REF} \
-    && virtualenv -p /usr/local/bin/python3 /home/printer/python-env \
-    && /home/printer/python-env/bin/pip install --no-cache-dir -r /home/printer/klipper/scripts/klippy-requirements.txt
+    && virtualenv -p /usr/local/bin/python3 /home/printer/klippy-env \
+    && /home/printer/klippy-env/bin/pip install --no-cache-dir -r /home/printer/klipper/scripts/klippy-requirements.txt
 
 #### Build Firmware
 # Two firmwares, selected at runtime with MCU_TYPE: the Linux MCU (default) and the AVR
@@ -69,7 +69,8 @@ ARG MOONRAKER_REPO=https://github.com/Arksine/moonraker.git
 ARG MOONRAKER_REF=a07e982a14f77f0bedc15d991df6494abdcf191d
 RUN git clone --filter=blob:none --no-checkout ${MOONRAKER_REPO} /home/printer/moonraker \
     && git -C /home/printer/moonraker checkout -q -B master ${MOONRAKER_REF} \
-    && /home/printer/python-env/bin/pip install --no-cache-dir -r /home/printer/moonraker/scripts/moonraker-requirements.txt
+    && virtualenv -p /usr/local/bin/python3 /home/printer/moonraker-env \
+    && /home/printer/moonraker-env/bin/pip install --no-cache-dir -r /home/printer/moonraker/scripts/moonraker-requirements.txt
 
 #### Moonraker Timelapse
 ARG TIMELAPSE_REF=c7fff11e542b95e0e15b8bb1443cea8159ac0274
@@ -91,7 +92,8 @@ RUN git clone https://github.com/jacksonliam/mjpg-streamer \
 
 # split of package installation and code for better caching
 COPY printer_simulator/requirements.txt /home/printer/printer_simulator/requirements.txt
-RUN /home/printer/python-env/bin/pip install --no-cache-dir -r /home/printer/printer_simulator/requirements.txt
+RUN virtualenv -p /usr/local/bin/python3 /home/printer/simulator-env \
+    && /home/printer/simulator-env/bin/pip install --no-cache-dir -r /home/printer/printer_simulator/requirements.txt
 COPY printer_simulator /home/printer/printer_simulator
 RUN cd /home/printer/printer_simulator && make
 
@@ -140,7 +142,9 @@ USER printer
 WORKDIR /home/printer
 
 # Copy our prebuilt applications from the builder stage
-COPY --from=builder --chown=printer:printer /home/printer/python-env ./python-env
+COPY --from=builder --chown=printer:printer /home/printer/klippy-env ./klippy-env
+COPY --from=builder --chown=printer:printer /home/printer/moonraker-env ./moonraker-env
+COPY --from=builder --chown=printer:printer /home/printer/simulator-env ./simulator-env
 COPY --from=builder --chown=printer:printer /home/printer/klipper/ ./klipper/
 COPY --from=builder --chown=printer:printer /home/printer/moonraker ./moonraker
 COPY --from=builder --chown=printer:printer /home/printer/moonraker-timelapse ./moonraker-timelapse
