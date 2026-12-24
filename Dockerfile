@@ -1,24 +1,31 @@
-FROM python:3.12-slim-bookworm AS builder
+# Debian 13 with Python 3.13, the newest Python that Klipper's pinned msgspec has wheels for
+ARG BASE_IMAGE=python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+
+FROM ${BASE_IMAGE} AS builder
 
 RUN apt-get update && apt-get install -y \
     --no-install-recommends \
     --no-install-suggests \
     ### non-specific packages \
-    git swig virtualenv \
+    git swig \
     ### klipper \
     build-essential cmake libcurl4-openssl-dev \
-    libssl-dev libffi-dev python3-dev python3-libgpiod python3-distutils \
-    g++ make python3-wheel-whl \
+    libssl-dev libffi-dev libjpeg-dev \
+    g++ make \
     ### klipper avr firmware and simulavr (MCU_TYPE=avr) \
     avr-libc binutils-avr gcc-avr rst2pdf help2man texinfo \
     ### \
-    && pip install setuptools \
+    && pip install --no-cache-dir setuptools==78.1.1 uv==0.14.0 \
     ### clean up \
     && apt-get -y autoremove \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* 
 
 WORKDIR /home/printer
+
+# Python packages without an exact version resolve to the newest release before this date
+ARG PYTHON_PACKAGES_BEFORE=2026-12-21
+ENV UV_EXCLUDE_NEWER=${PYTHON_PACKAGES_BEFORE} UV_PYTHON=/usr/local/bin/python3 UV_LINK_MODE=copy
 
 ### Prepare our applications
 #### Klipper
@@ -28,8 +35,8 @@ ARG KLIPPER_REPO=https://github.com/Klipper3d/klipper.git
 ARG KLIPPER_REF=9ef7a5b018ce7e5c35ea1a5f25ffe332d9bf9247
 RUN git clone --filter=blob:none --no-checkout ${KLIPPER_REPO} /home/printer/klipper \
     && git -C /home/printer/klipper checkout -q -B master ${KLIPPER_REF} \
-    && virtualenv -p /usr/local/bin/python3 /home/printer/klippy-env \
-    && /home/printer/klippy-env/bin/pip install --no-cache-dir -r /home/printer/klipper/scripts/klippy-requirements.txt
+    && uv venv -q /home/printer/klippy-env \
+    && uv pip install --no-cache -p /home/printer/klippy-env -r /home/printer/klipper/scripts/klippy-requirements.txt
 
 #### Build Firmware
 # Two firmwares, selected at runtime with MCU_TYPE: the Linux MCU (default) and the AVR
@@ -69,8 +76,9 @@ ARG MOONRAKER_REPO=https://github.com/Arksine/moonraker.git
 ARG MOONRAKER_REF=a07e982a14f77f0bedc15d991df6494abdcf191d
 RUN git clone --filter=blob:none --no-checkout ${MOONRAKER_REPO} /home/printer/moonraker \
     && git -C /home/printer/moonraker checkout -q -B master ${MOONRAKER_REF} \
-    && virtualenv -p /usr/local/bin/python3 /home/printer/moonraker-env \
-    && /home/printer/moonraker-env/bin/pip install --no-cache-dir -r /home/printer/moonraker/scripts/moonraker-requirements.txt
+    && uv venv -q /home/printer/moonraker-env \
+    && cd /home/printer/moonraker/scripts \
+    && uv pip install --no-cache -p /home/printer/moonraker-env -r moonraker-requirements.txt
 
 #### Moonraker Timelapse
 ARG TIMELAPSE_REF=c7fff11e542b95e0e15b8bb1443cea8159ac0274
@@ -92,14 +100,14 @@ RUN git clone https://github.com/jacksonliam/mjpg-streamer \
 
 # split of package installation and code for better caching
 COPY printer_simulator/requirements.txt /home/printer/printer_simulator/requirements.txt
-RUN virtualenv -p /usr/local/bin/python3 /home/printer/simulator-env \
-    && /home/printer/simulator-env/bin/pip install --no-cache-dir -r /home/printer/printer_simulator/requirements.txt
+RUN uv venv -q /home/printer/simulator-env \
+    && uv pip install --no-cache -p /home/printer/simulator-env -r /home/printer/printer_simulator/requirements.txt
 COPY printer_simulator /home/printer/printer_simulator
 RUN cd /home/printer/printer_simulator && make
 
 ## --------- This is the runner image
 
-FROM python:3.12-slim-bookworm AS runner
+FROM ${BASE_IMAGE} AS runner
 RUN apt-get update && apt-get install -y \
     --no-install-recommends \
     --no-install-suggests \
