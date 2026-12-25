@@ -23,6 +23,7 @@ class Motor(PinHandler):
         self.blocked = blocked
         self.direction = 0
         self.enabled = True
+        self.stalled = False
 
     def get_name(self) -> str:
         return self.name
@@ -40,7 +41,8 @@ class Motor(PinHandler):
             if self.enabled and value:
                 before = self.position
                 self.position += self.mm_per_step if self.direction else -self.mm_per_step
-                if self.blocked():
+                self.stalled = self.blocked()
+                if self.stalled:
                     self.position = before
         elif key == self.dir_pin:
             self.direction = value

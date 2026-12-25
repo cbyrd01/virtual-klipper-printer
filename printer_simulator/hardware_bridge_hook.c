@@ -27,6 +27,7 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include "accelerometer.h"
+#include "tmc2240.h"
 #define MAX_FAKE_FDS 128
 #define SOCKET_PATH_ENV "FAKE_HARDWARE_SOCKET"
 #define SOCKET_TIMEOUT_MS 100
@@ -67,7 +68,7 @@ typedef enum { FD_NONE, FD_ADC, FD_GPIO_CHIP, FD_GPIO_LINE, FD_SPI } FdType;
 typedef struct {
     int    fd;
     FdType type;
-    int    channel;                      // ADC: Channel Number
+    int    channel;                      // ADC: Channel Number, SPI: motor driver or ACCELEROMETER
     int    chip;                         // GPIO: Chip Number
     int    line_offsets[GPIOHANDLES_MAX]; // GPIO Line: which Pins
     int    num_lines;
@@ -398,10 +399,23 @@ int timer_settime(timer_t id, int flags, const struct itimerspec *new, struct it
 }
 
 // ─────────────────────────────────────────────────────────
-// SPI and the steps that move the accelerometer
+// SPI: motor drivers at /dev/spidev0.0 to 0.6, the accelerometer at /dev/spidev1.0
 // ─────────────────────────────────────────────────────────
 
+#define ACCELEROMETER TMC_COUNT
 static int spi_used = 0;
+
+// What Python says about a driver: errors to report, and whether its motor is stuck
+static int tmc_state(int driver) {
+    char key[8];
+    snprintf(key, sizeof(key), "tmc%d", driver);
+    return read_value(key, 0);
+}
+
+static void spi_transfer(int device, uint8_t *data, int len) {
+    if (device == ACCELEROMETER) accel_transfer(data, len, clk_mcu);
+    else tmc_transfer(device, data, len, tmc_state(device), clk_mcu);
+}
 
 // Klipper sends with write() when it doesn't need the answer
 ssize_t write(int fd, const void *buf, size_t count) {
@@ -411,19 +425,24 @@ ssize_t write(int fd, const void *buf, size_t count) {
         uint8_t data[16];
         if (f && f->type == FD_SPI && count && count <= sizeof(data)) {
             memcpy(data, buf, count);
-            accel_transfer(data, count, clk_mcu);
+            spi_transfer(f->channel, data, count);
             return count;
         }
     }
     return real_write(fd, buf, count);
 }
 
-// The motors of X and Y: gpiochip1 and 2, line 0 is the step pin and line 1 the direction
-static void track_motor(int chip, int line, int value) {
-    static int forward[2];
-    if (chip < 1 || chip > 2 || line > 1) return;
-    if (line == 1) forward[chip - 1] = value;
-    else if (value && accel_measuring) accel_step(chip - 1, forward[chip - 1], clk_mcu);
+// The motor drivers by gpiochip: X, Y, Z, extruder, Z1, Z2, Z3. Line 0 is the step pin, line 1 the
+// direction. Returns the value for Python, which counts a step whenever it gets a 1.
+static int motor_pin(int chip, int line, int value) {
+    static const int driver_of_chip[] = {-1, 0, 1, 2, 6, -1, -1, 3, 4, 5};
+    static int forward[TMC_COUNT];
+    int driver = chip < 10 && line < 2 ? driver_of_chip[chip] : -1;
+    if (driver < 0) return value;
+    if (line == 1) return forward[driver] = value;
+    int step = tmc_step(driver, forward[driver], value, clk_mcu);
+    if (step && accel_measuring && driver < 2) accel_step(driver, forward[driver], clk_mcu);
+    return step;
 }
 
 // ─────────────────────────────────────────────────────────
@@ -468,11 +487,16 @@ int open(const char *path, int flags, ...) {
         return fd;
     }
 
-    // SPI: /dev/spidevB.D, the only chip is the accelerometer
-    if (strcmp(path, "/dev/spidev1.0") == 0) {
+    // SPI: /dev/spidevB.D
+    int bus, device;
+    if (sscanf(path, "/dev/spidev%d.%d", &bus, &device) == 2) {
+        if (bus == 1 && device == 0) device = ACCELEROMETER;
+        else if (bus != 0 || device >= TMC_COUNT) { errno = ENOENT; return -1; }
         int fd = make_dummy_fd();
         if (fd < 0) return -1;
-        if (!alloc_fake_fd(fd, FD_SPI)) { real_close(fd); errno = ENOMEM; return -1; }
+        FakeFd *f = alloc_fake_fd(fd, FD_SPI);
+        if (!f) { real_close(fd); errno = ENOMEM; return -1; }
+        f->channel = device;
         spi_used = 1;
         return fd;
     }
@@ -546,7 +570,7 @@ int ioctl(int fd, unsigned long request, ...) {
     if (f->type == FD_SPI) {
         if (request == SPI_IOC_MESSAGE(1)) {  // Klipper sends and receives in the same buffer
             struct spi_ioc_transfer *transfer = arg;
-            accel_transfer((uint8_t *)(uintptr_t)transfer->rx_buf, transfer->len, clk_mcu);
+            spi_transfer(f->channel, (uint8_t *)(uintptr_t)transfer->rx_buf, transfer->len);
         }
         return 0;
     }
@@ -596,7 +620,10 @@ int ioctl(int fd, unsigned long request, ...) {
             char key[32];
             snprintf(key, sizeof(key), "chip%d_gpio%d", f->chip, f->line_offsets[i]);
             double t0 = hw_now_ms();
-            data->values[i] = gpio_level(f, read_value(key, 0));
+            // Line 4 of the chips of X and Y is the DIAG1 pin of their drivers
+            if ((f->chip == 1 || f->chip == 2) && f->line_offsets[i] == 4)
+                data->values[i] = tmc_diag(f->chip - 1, tmc_state(f->chip - 1), clk_mcu);
+            else data->values[i] = gpio_level(f, read_value(key, 0));
             hw_report_slow("GET", key, t0);
             if (hw_debug()) fprintf(stderr, "[fake_hw] ioctl GET %s = %d\n", key, data->values[i]);
         }
@@ -611,8 +638,7 @@ int ioctl(int fd, unsigned long request, ...) {
             snprintf(key, sizeof(key), "chip%d_gpio%d", f->chip, f->line_offsets[i]);
             if (hw_debug()) fprintf(stderr, "[fake_hw] ioctl SET %s = %d\n", key, data->values[i]);
             double t0 = hw_now_ms();
-            track_motor(f->chip, f->line_offsets[i], data->values[i]);
-            write_value(key, data->values[i]);
+            write_value(key, motor_pin(f->chip, f->line_offsets[i], data->values[i]));
             hw_report_slow("SET", key, t0);
         }
         return 0;

@@ -24,7 +24,7 @@ def post(printer, endpoint, **body):
 def print_file(printer, tmp_path, gcode):
     path = tmp_path / "extras.gcode"
     path.write_text(gcode)
-    printer.upload(path)
+    printer.upload(path.name, path.read_bytes())
     printer.post("/printer/print/start", filename=path.name)
 
 

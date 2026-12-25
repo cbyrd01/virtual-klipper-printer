@@ -16,16 +16,24 @@ from printer_hardware.process_faults import KlipperFault, McuFault, MoonrakerFau
 from printer_hardware.server import FakeHardwareServer
 from printer_hardware.single_extruder import Extruder
 from printer_hardware.state_io import STATE_FILE_PATH
+from printer_hardware.tmc_driver import TmcDriver
 
 SEED = os.environ.get("VKP_SEED") or "1"  # of the noise of the sensors and the probe
 PROFILE = os.environ.get("PRINTER_PROFILE") or "cartesian"
 
 axes: Sequence[Axis | GantryAxis]
+drivers: list[TmcDriver] = []
 if PROFILE == "corexy":
     corexy = CoreXY()
     axes = corexy.axes
     motors: list[PinHandler] = [corexy.a, corexy.b, *corexy.z]
     position, height = corexy.position, corexy.height
+    # In the order of the sections in corexy_drivers.cfg
+    for number, (name, motor) in enumerate(
+        zip(("x", "y", "z", "z1", "z2", "z3"), (corexy.a, corexy.b, *corexy.z), strict=True)
+    ):
+        drivers.append(TmcDriver(f"driver_{name}", number, motor))
+    drivers.append(TmcDriver("driver_extruder", 6))
 else:
     cartesian = [
         Axis(
@@ -107,6 +115,8 @@ def make_control() -> Control:
     control.add("probe", probe.set_fault, ("triggered", "open"))
     for fan in (part_fan, heater_fan):
         control.add(fan.name, fan.set_fault, ("stalled",))
+    for driver in drivers:
+        control.add(driver.name, driver.set_fault, driver.FAULTS)
     control.add("filament", filament_sensor.set_fault, ("runout",))
     for name, fault in (
         ("mcu", McuFault()),
@@ -120,7 +130,7 @@ def make_control() -> Control:
 if __name__ == "__main__":
     make_control().start()
     fake_server = FakeHardwareServer(
-        hardware_components=[*axes, *motors, probe, heatbed, extruder, *io_pins],
+        hardware_components=[*axes, *motors, *drivers, probe, heatbed, extruder, *io_pins],
         state_file_path=STATE_FILE_PATH,
     )
     fake_server.run()

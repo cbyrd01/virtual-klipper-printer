@@ -5,13 +5,13 @@ CC = gcc
 CFLAGS = -shared -fPIC -O2 -Wall -Wextra
 LDFLAGS = -ldl -lm
 TARGET = hardware_bridge_hook.so
-SRCS = hardware_bridge_hook.c accelerometer.c
+SRCS = hardware_bridge_hook.c accelerometer.c tmc2240.c
 
 .PHONY: all clean lint format typecheck
 
 all: $(TARGET)
 
-$(TARGET): $(SRCS) accelerometer.h
+$(TARGET): $(SRCS) accelerometer.h tmc2240.h
 	$(CC) $(CFLAGS) -o $@ $(SRCS) $(LDFLAGS)
 
 clean:

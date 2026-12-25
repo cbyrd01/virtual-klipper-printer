@@ -69,8 +69,11 @@ Z has no endstop pin, and three more motors use these pins:
 | `Z1_STEP`, `Z1_DIR`, `Z1_ENABLE` | `stepper_z1` (back left) | `gpiochip7/gpio0` to `gpio2` |
 | `Z2_STEP`, `Z2_DIR`, `Z2_ENABLE` | `stepper_z2` (back right) | `gpiochip8/gpio0` to `gpio2` |
 | `Z3_STEP`, `Z3_DIR`, `Z3_ENABLE` | `stepper_z3` (front right) | `gpiochip9/gpio0` to `gpio2` |
+| `X_DIAG`, `Y_DIAG` | `tmc2240 stepper_x`, `tmc2240 stepper_y` (`corexy_sensorless.cfg`) | `gpiochip1/gpio4`, `gpiochip2/gpio4` |
 
-The accelerometer is at `spi_bus: spidev1.0`. It is in the hook (`accelerometer.c`), not in Python.
+The motor drivers are at `spi_bus: spidev0.0` (X), `0.1` (Y), `0.2` to `0.5` (Z to Z3) and `0.6`
+(extruder), the accelerometer at `spidev1.0`. They are in the hook (`tmc2240.c`, `accelerometer.c`).
+Python only tells the drivers which error to report and whether a motor is stuck (`tmc0` to `tmc6`).
 
 Reference implementation: [printer_simulator.py](./printer_simulator/printer_simulator.py)
 

@@ -80,7 +80,7 @@ def test_filament_runout_pauses_the_print(printer, cause, tmp_path):
     lines += [f"G1 X{20 + i % 2 * 50} Y20 E2 F1500" for i in range(200)]
     gcode = tmp_path / "runout.gcode"
     gcode.write_text("\n".join(lines) + "\n")
-    printer.upload(gcode)
+    printer.upload(gcode.name, gcode.read_bytes())
     printer.post("/printer/print/start", filename=gcode.name)
     stats = lambda: printer.status("print_stats")  # noqa: E731
     wait_for(lambda: stats()["filament_used"] > 30, 120, "extruding")

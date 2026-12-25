@@ -51,7 +51,7 @@ def test_pause_resume_and_cancel(printer):
     def file_position():
         return printer.status("virtual_sdcard")["file_position"]
 
-    printer.upload(GCODE_DIR / "part.gcode")
+    printer.upload("part.gcode", (GCODE_DIR / "part.gcode").read_bytes())
     printer.post("/printer/print/start", filename="part.gcode")
     wait_for(lambda: print_state() == "printing", 10, "printing")
     wait_for(lambda: printer.status("print_stats")["filament_used"] > 5, 240, "extruding")
@@ -71,7 +71,7 @@ def test_pause_resume_and_cancel(printer):
 
 @pytest.mark.slow
 def test_full_print(printer):
-    printer.upload(GCODE_DIR / "part.gcode")
+    printer.upload("part.gcode", (GCODE_DIR / "part.gcode").read_bytes())
     printer.post("/printer/print/start", filename="part.gcode")
 
     def finished():

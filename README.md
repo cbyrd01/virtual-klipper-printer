@@ -93,11 +93,12 @@ longer moves on common CPUs (see #43); it is meant for special tests.
 | PRINTER_PROFILE | Printer | Config |
 |---|---|---|
 | `cartesian` (default) | 300 x 300 x 250 mm, endstops at 0 | `basic_cartesian_kinematics.cfg` |
-| `corexy` | 355 x 364 x 347 mm, similar to a Sovol SV08: X and Y home to the far end, Z homes with the probe, four Z motors level the gantry with `QUAD_GANTRY_LEVEL`, and an accelerometer measures resonances with `SHAPER_CALIBRATE` | `corexy_kinematics.cfg` |
+| `corexy` | 355 x 364 x 347 mm, similar to a Sovol SV08: X and Y home to the far end, Z homes with the probe, four Z motors level the gantry with `QUAD_GANTRY_LEVEL`, TMC2240 drivers move the motors, and an accelerometer measures resonances with `SHAPER_CALIBRATE` | `corexy_kinematics.cfg` |
 
 Both have a probe and an uneven bed, so `BED_MESH_CALIBRATE`, `PROBE_ACCURACY` and
 `PROBE_CALIBRATE` work. On first start `printer.cfg` includes the config of the selected profile.
-To switch later, change the include too, or start with an empty config folder. With `./vkp`:
+To switch later, change the include too, or start with an empty config folder. The last line of
+`corexy_kinematics.cfg` switches X and Y from endstop switches to sensorless homing. With `./vkp`:
 
 ```bash
 PRINTER_PROFILE=corexy ./vkp reset
@@ -129,7 +130,7 @@ The tests in `tests/` check the printer itself:
 
 ```bash
 uv run --no-project --with pytest pytest tests -m "not slow"
-uv run --no-project --with pytest pytest tests/test_corexy.py tests/test_probe.py tests/test_resonance.py  # with PRINTER_PROFILE=corexy
+uv run --no-project --with pytest pytest tests/test_corexy.py tests/test_probe.py tests/test_drivers.py tests/test_resonance.py  # with PRINTER_PROFILE=corexy
 ```
 
 A test suite for a Moonraker client needs three steps, on a computer and in a CI job:
@@ -173,6 +174,9 @@ also works while Moonraker doesn't.
 | `fan`, `heater_fan` | `stalled` | The fan has power but reports 0 rpm |
 | `probe` | `open`, `triggered` | "No trigger on probe", or "Probe triggered prior to movement" |
 | `filament` | `runout` | The runout sensor pauses the print |
+| `driver_x`, `driver_y`, `driver_z` to `driver_z3`, `driver_extruder` (CoreXY only) | `overheated`, `short`, `reset` | Shutdown, "TMC 'stepper_x' reports error" |
+| | `silent` | Commands that write to the driver fail with "Unable to write tmc spi" |
+| | `hot`, `open_load` | Only a warning in the status of the driver |
 | `mcu` | `hang` | Shutdown, "Lost communication with MCU" |
 | `klipper` | `shutdown`, `stopped` | Emergency stop, or no Klipper at all |
 | `moonraker` | `slow`, `hang`, `stopped` | Answers take up to 2 s, never come, or connections fail |
@@ -200,7 +204,13 @@ Klipper and Moonraker are the real programs. These values of the hardware are ma
   the right of the nozzle, 10 mm behind it and triggers 2 mm above the bed, with a standard
   deviation of 0.002 mm.
 * The gantry of the CoreXY printer is up to 2.5 mm crooked when the simulator starts.
-* Its toolhead has an ADXL345 accelerometer and one resonance per axis: 58 Hz for X and 42 Hz for
+* Its TMC2240 drivers are on SPI (the real SV08 has TMC2209 on UART). They answer `DUMP_TMC`,
+  `SET_TMC_CURRENT` and `SET_TMC_FIELD`, count the motor steps and report errors. Current,
+  StealthChop and CoolStep are only registers: they don't change how the motor moves. A driver has
+  45 °C, 130 °C with the fault `hot` and 165 °C with `overheated`, and measures 24 V.
+* StallGuard only notices the end of an axis. `driver_SGT` works from -7 to 2 and `driver_SG4_THRS`
+  from 21 to 100 (`tmc2240.c`). The values for a real printer are different.
+* The toolhead has an ADXL345 accelerometer and one resonance per axis: 58 Hz for X and 42 Hz for
   Y, both with a damping ratio of 0.08 (`accelerometer.c`). The vibration is calculated from the
   motor steps, so an input shaper reduces it. It is the same at every position and speed, there is
   no second peak, and the belts don't differ. The noise is 40 mm/s² (standard deviation). Single
