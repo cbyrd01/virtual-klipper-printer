@@ -68,8 +68,8 @@ class ThermalMass:
         )
 
     def set_heater(self, on: bool) -> None:
-        self._is_active = on
         self.__update_temperature()
+        self._is_active = on
 
     def get(self) -> float:
         self.__update_temperature()
