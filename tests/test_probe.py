@@ -22,6 +22,7 @@ def test_mesh_has_the_shape_of_the_bed(printer):
         printer.gcode("G28 Z")
     printer.gcode("BED_MESH_CALIBRATE PROFILE=test", timeout=300)
     mesh = printer.status("bed_mesh")
+    printer.gcode("BED_MESH_CLEAR")  # it would change the Z of other tests
     assert mesh["profile_name"] == "test"
     rows = mesh["probed_matrix"]
     (x0, y0), (x1, y1) = mesh["mesh_min"], mesh["mesh_max"]
