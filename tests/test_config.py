@@ -14,6 +14,7 @@ def test_save_config_after_pid_calibrate(printer):
     before = saved_kp()
     printer.gcode("PID_CALIBRATE HEATER=extruder TARGET=120")
     printer.gcode("SAVE_CONFIG")
+    wait_for(lambda: printer.state() != "ready", 20, "restart")
     wait_for(lambda: printer.state() == "ready", 30, "restart with the saved config")
     assert saved_kp() != before
 
