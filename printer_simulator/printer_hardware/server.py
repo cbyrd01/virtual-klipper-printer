@@ -99,31 +99,34 @@ class FakeHardwareServer:
                 except OSError:
                     return
 
+        def answer(parts: list[str]) -> bool:
+            """Carry out one command. Returns whether it wrote a pin."""
+            if parts[:1] == ["GET"] and len(parts) == 2:
+                reply = f"{self.get(parts[1])}\n"
+            elif parts[:1] == ["SUB"] and len(parts) == 2:
+                subscribed[parts[1]] = self.get(parts[1])
+                reply = f"VAL {parts[1]} {subscribed[parts[1]]}\n"
+            elif parts[:1] in (["SET"], ["SETQ"]) and len(parts) == 3:
+                self.set(parts[1], int(parts[2]))
+                if parts[0] == "SETQ":
+                    return True
+                reply = "OK\n"
+            else:
+                reply = "ERR malformed command\n"
+            with send_lock:
+                conn.sendall(reply.encode())
+            return parts[:1] == ["SET"]
+
         threading.Thread(target=periodic, daemon=True).start()
         try:
-            with conn, conn.makefile("rb") as lines:
-                for raw in lines:
-                    parts = raw.decode().split()
-                    if not parts:
-                        continue
-                    if parts[0] == "GET" and len(parts) == 2:
-                        with send_lock:
-                            conn.sendall(f"{self.get(parts[1])}\n".encode())
-                    elif parts[0] == "SUB" and len(parts) == 2:
-                        value = self.get(parts[1])
-                        subscribed[parts[1]] = value
-                        with send_lock:
-                            conn.sendall(f"VAL {parts[1]} {value}\n".encode())
-                    elif parts[0] in ("SET", "SETQ") and len(parts) == 3:
-                        self.set(parts[1], int(parts[2]))
-                        if parts[0] == "SET":
-                            with send_lock:
-                                conn.sendall(b"OK\n")
-                        if subscribed:
-                            push_changes()
-                    else:
-                        with send_lock:
-                            conn.sendall(b"ERR malformed command\n")
+            with conn:
+                rest = b""
+                while data := conn.recv(65536):
+                    *lines, rest = (rest + data).split(b"\n")
+                    # Look at the inputs once for all steps that were waiting. To do that after
+                    # each step takes too long at high speeds.
+                    if any([answer(line.decode().split()) for line in lines if line]):
+                        push_changes()
         except Exception as e:
             print(f"[server] error: {e}")
         finally:
