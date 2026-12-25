@@ -45,6 +45,7 @@ This table reflects the default includes in [example-configs/printer.cfg](./exam
 | `Z_DIR` | `stepper_z` `dir_pin` | `gpiochip3/gpio1` | `chip3_gpio1` | `Axis(name="axis-z").dir_pin` | `PB2` |
 | `Z_ENABLE` | `stepper_z` `enable_pin` | `gpiochip3/gpio2` | `chip3_gpio2` | `Axis(name="axis-z").enable_pin` | `PA5` |
 | `Z_STOP` | `stepper_z` `endstop_pin` | `gpiochip3/gpio3` | `chip3_gpio3` | `Axis(name="axis-z").endstop_pin` | `PC4` |
+| `PROBE` | `probe` `pin` | `gpiochip3/gpio4` | `chip3_gpio4` | `Probe(name="probe").pin` | `PA4` |
 | `E0_STEP` | `extruder` `step_pin` | `gpiochip4/gpio0` | `chip4_gpio0` | `Extruder(name="extruder").step_pin` | `PB1` |
 | `E0_DIR` | `extruder` `dir_pin` | `gpiochip4/gpio1` | `chip4_gpio1` | `Extruder(name="extruder").dir_pin` | `PB0` |
 | `E0_ENABLE` | `extruder` `enable_pin` | `gpiochip4/gpio2` | `chip4_gpio2` | `Extruder(name="extruder").enable_pin` | `PA2` |
@@ -59,6 +60,15 @@ This table reflects the default includes in [example-configs/printer.cfg](./exam
 | `FAN_HEATER_TACH` | `heater_fan` `tachometer_pin` | `gpiochip6/gpio6` | `chip6_gpio6` | `Fan(name="heater_fan").tachometer_pin` | none |
 | `FILAMENT_SENSOR` | `filament_motion_sensor runout_sensor` `switch_pin` | `gpiochip6/gpio3` | `chip6_gpio3` | `FilamentSensor(name="filament_sensor").pin` | `PC1` |
 | `OUTPUT_PIN` | `output_pin output_pin` `pin` | `gpiochip6/gpio4` | `chip6_gpio4` | `OutputPin(name="output_pin").pin` | `PC0` |
+
+With `PRINTER_PROFILE=corexy` the X, Y and Z pins belong to `Motor` and `GantryAxis` in `corexy.py`,
+Z has no endstop pin, and three more motors use these pins:
+
+| Alias | Klipper section | Linux pins |
+|---|---|---|
+| `Z1_STEP`, `Z1_DIR`, `Z1_ENABLE` | `stepper_z1` (back left) | `gpiochip7/gpio0` to `gpio2` |
+| `Z2_STEP`, `Z2_DIR`, `Z2_ENABLE` | `stepper_z2` (back right) | `gpiochip8/gpio0` to `gpio2` |
+| `Z3_STEP`, `Z3_DIR`, `Z3_ENABLE` | `stepper_z3` (front right) | `gpiochip9/gpio0` to `gpio2` |
 
 Reference implementation: [printer_simulator.py](./printer_simulator/printer_simulator.py)
 

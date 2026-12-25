@@ -1,7 +1,9 @@
 """The example config works with the commands that need more than hardware."""
 
 import urllib.error
+import urllib.request
 
+import pytest
 from conftest import wait_for
 
 
@@ -14,6 +16,20 @@ def test_save_config_after_pid_calibrate(printer):
     printer.gcode("SAVE_CONFIG")
     wait_for(lambda: printer.state() == "ready", 30, "restart with the saved config")
     assert saved_kp() != before
+
+
+def test_save_config_after_probe_calibrate(printer):
+    printer.gcode("G28\nG1 X100 Y100 Z10 F6000\nPROBE_CALIBRATE")
+    # Klipper waits 5 mm above the place where the probe has triggered, 2 mm above the bed.
+    # The user then lowers the nozzle until it touches the bed.
+    printer.gcode("TESTZ Z=-7\nACCEPT")
+    printer.gcode("SAVE_CONFIG")
+    wait_for(lambda: printer.state() != "ready", 20, "restart")
+    wait_for(lambda: printer.state() == "ready", 30, "restart with the saved config")
+    with urllib.request.urlopen(f"{printer.url}/server/files/config/printer.cfg") as r:
+        assert "#*# [probe]\n#*# z_offset = " in r.read().decode()
+    offset = printer.status("configfile")["settings"]["probe"]["z_offset"]
+    assert offset == pytest.approx(2.0, abs=0.01)
 
 
 def test_webcam_and_power_device(printer):

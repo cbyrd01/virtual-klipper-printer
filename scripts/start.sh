@@ -27,6 +27,9 @@ REQUIRED_FOLDERS=(
 # or "avr" (Klipper AVR firmware in simulavr). Set it in docker-compose.yml or an .env file.
 MCU_TYPE="${MCU_TYPE:-linux}"
 
+# Which printer it is: "cartesian" (default) or "corexy" (four Z motors, similar to a Sovol SV08)
+PRINTER_PROFILE="${PRINTER_PROFILE:-cartesian}"
+
 function status_msg() {
   echo "###[$(date +%T)]: ${1}"
 }
@@ -42,7 +45,14 @@ function select_mcu_type() {
       exit 1
       ;;
   esac
-  status_msg "MCU_TYPE=${MCU_TYPE}"
+  case "${MCU_TYPE}/${PRINTER_PROFILE}" in
+    */cartesian|linux/corexy) ;;
+    *)
+      status_msg "PRINTER_PROFILE '${PRINTER_PROFILE}' doesn't work with MCU_TYPE '${MCU_TYPE}'"
+      exit 1
+      ;;
+  esac
+  status_msg "MCU_TYPE=${MCU_TYPE} PRINTER_PROFILE=${PRINTER_PROFILE}"
   sudo mkdir -p /etc/supervisor/conf.d
   sudo cp "/etc/supervisor/supervisor-mcu-${MCU_TYPE}.conf" /etc/supervisor/conf.d/mcu.conf
 }
@@ -81,6 +91,10 @@ function copy_example_configs() {
         -e "s/^#\[include mcu_${MCU_TYPE}.cfg\]/[include mcu_${MCU_TYPE}.cfg]/" \
         ~/printer_data/config/printer.cfg
     fi
+    if [[ ${PRINTER_PROFILE} == "corexy" ]]; then
+      sed -i -e "s/^\[include addons\/basic_cartesian/#&/" -e "s/^#\(\[include addons\/corexy\)/\1/" \
+        ~/printer_data/config/printer.cfg
+    fi
     status_msg "OK!"
   fi
 }
@@ -96,6 +110,11 @@ function check_config_matches_mcu_type() {
   if [[ -f ${cfg} ]] && ! grep -q -e "^\[include mcu_${MCU_TYPE}.cfg\]" -e "^serial: *${serial}" "${cfg}"; then
     status_msg "WARNING: printer.cfg does not include mcu_${MCU_TYPE}.cfg for MCU_TYPE=${MCU_TYPE}."
     status_msg "WARNING: Switch the MCU include in printer.cfg, see ~/example-configs"
+  fi
+  local corexy="cartesian"
+  grep -qs "^\[include addons/corexy_kinematics.cfg\]" "${cfg}" && corexy="corexy"
+  if [[ ${corexy} != "${PRINTER_PROFILE}" ]]; then
+    status_msg "WARNING: printer.cfg is for a ${corexy} printer, but PRINTER_PROFILE=${PRINTER_PROFILE}."
   fi
 }
 

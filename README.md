@@ -87,6 +87,24 @@ longer moves on common CPUs (see #43); it is meant for special tests.
 
 ---
 
+## Choosing the printer (PRINTER_PROFILE)
+`PRINTER_PROFILE` selects what the simulator moves. Set it like `MCU_TYPE`. It needs the Linux MCU.
+
+| PRINTER_PROFILE | Printer | Config |
+|---|---|---|
+| `cartesian` (default) | 300 x 300 x 250 mm, endstops at 0 | `basic_cartesian_kinematics.cfg` |
+| `corexy` | 355 x 364 x 347 mm, similar to a Sovol SV08: X and Y home to the far end, Z homes with the probe, and four Z motors level the gantry with `QUAD_GANTRY_LEVEL` | `corexy_kinematics.cfg` |
+
+Both have a probe and an uneven bed, so `BED_MESH_CALIBRATE`, `PROBE_ACCURACY` and
+`PROBE_CALIBRATE` work. On first start `printer.cfg` includes the config of the selected profile.
+To switch later, change the include too, or start with an empty config folder. With `./vkp`:
+
+```bash
+PRINTER_PROFILE=corexy ./vkp reset
+```
+
+---
+
 ## Local tests and CI
 `./vkp` builds the image from this checkout and runs one printer for automated tests. Its ports
 are published on `127.0.0.1` only. The first start builds the image, which takes a few minutes.
@@ -111,6 +129,7 @@ The tests in `tests/` check the printer itself:
 
 ```bash
 uv run --no-project --with pytest pytest tests -m "not slow"
+uv run --no-project --with pytest pytest tests/test_corexy.py tests/test_probe.py  # with PRINTER_PROFILE=corexy
 ```
 
 A test suite for a Moonraker client needs three steps, on a computer and in a CI job:
@@ -133,6 +152,7 @@ also works while Moonraker doesn't.
 | | `stuck_on` | Heats without a target until "ADC out of range" |
 | `endstop_x`, `endstop_y`, `endstop_z` | `open`, `triggered` | Homing fails with "No trigger", or ends at once |
 | `fan`, `heater_fan` | `stalled` | The fan has power but reports 0 rpm |
+| `probe` | `open`, `triggered` | "No trigger on probe", or "Probe triggered prior to movement" |
 | `filament` | `runout` | The runout sensor pauses the print |
 | `mcu` | `hang` | Shutdown, "Lost communication with MCU" |
 | `klipper` | `shutdown`, `stopped` | Emergency stop, or no Klipper at all |
@@ -157,6 +177,11 @@ Klipper and Moonraker are the real programs. These values of the hardware are ma
 * The part fan and the hotend fan turn at up to 5000 rpm and need about 2 s to get there. Klipper
   measures the speed from a tachometer.
 * The filament sensor moves with the extruder.
+* The bed is tilted, bowed and twisted, about 0.25 mm in total (`bed.py`). The probe sits 20 mm to
+  the right of the nozzle, 10 mm behind it and triggers 2 mm above the bed, with a standard
+  deviation of 0.002 mm.
+* The gantry of the CoreXY printer is up to 2.5 mm crooked when the simulator starts.
+* Motors have no inertia. They lose steps only at the end of an axis.
 
 ### Limits
 * The host or VM runs the simulated MCU late now and then. Its clock then waits, at most 300 ms

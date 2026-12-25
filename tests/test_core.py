@@ -10,7 +10,8 @@ def test_homing(printer):
     printer.gcode("G28")
     toolhead = printer.status("toolhead")
     assert toolhead["homed_axes"] == "xyz"
-    assert toolhead["position"][:3] == pytest.approx([0, 0, 0], abs=0.3)
+    if printer.status("configfile")["settings"]["printer"]["kinematics"] == "cartesian":
+        assert toolhead["position"][:3] == pytest.approx([0, 0, 0], abs=0.3)
 
 
 def test_moves_take_the_planned_time(printer):

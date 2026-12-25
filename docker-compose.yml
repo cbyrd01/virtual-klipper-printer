@@ -6,6 +6,8 @@ services:
       # linux (default): Klipper Linux MCU + hardware simulator
       # avr: Klipper AVR firmware in simulavr, e.g. for special tests
       - MCU_TYPE=${MCU_TYPE:-linux}
+      # cartesian (default) or corexy: four Z motors, similar to a Sovol SV08
+      - PRINTER_PROFILE=${PRINTER_PROFILE:-cartesian}
     volumes:
       - ./printer_data:/home/printer/printer_data:delegated,Z
     ports:

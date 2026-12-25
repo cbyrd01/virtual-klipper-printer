@@ -5,6 +5,7 @@ import time
 from typing import Any, cast
 
 from .axis import Axis
+from .corexy import GantryAxis
 from .pin_handler import PinHandler
 
 STATE_FILE_PATH = "/home/printer/printer_data/printer_state.json"
@@ -23,7 +24,7 @@ def build_printer_state(hardware_components: list[PinHandler]) -> dict[str, Any]
     for component in hardware_components:
         component_name = component.get_name()
         component_states[component_name] = component.state()
-        if isinstance(component, Axis):
+        if isinstance(component, Axis | GantryAxis):
             axis_states[_axis_key(component.name)] = {
                 "name": component.name,
                 "position": component.position,
