@@ -19,12 +19,14 @@
 #include <errno.h>
 #include <sys/ioctl.h>
 #include <linux/gpio.h>
+#include <linux/spi/spidev.h>
 
 #include <sys/mman.h>
 #include <stdint.h>
 #include <time.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include "accelerometer.h"
 #define MAX_FAKE_FDS 128
 #define SOCKET_PATH_ENV "FAKE_HARDWARE_SOCKET"
 #define SOCKET_TIMEOUT_MS 100
@@ -40,6 +42,7 @@ static int   (*real_close)(int)                    = NULL;
 static int   (*real_ioctl)(int, unsigned long, ...) = NULL;
 static int   (*real_access)(const char*, int)      = NULL;
 static ssize_t (*real_pread)(int, void*, size_t, off_t) = NULL;
+static ssize_t (*real_write)(int, const void*, size_t) = NULL;
 static int   (*real_clock_gettime)(clockid_t, struct timespec*) = NULL;
 static int   (*real_timer_settime)(timer_t, int, const struct itimerspec*, struct itimerspec*) = NULL;
 
@@ -49,6 +52,7 @@ static void init_real_funcs(void) {
     if (!real_ioctl)  real_ioctl  = dlsym(RTLD_NEXT, "ioctl");
     if (!real_access) real_access = dlsym(RTLD_NEXT, "access");
     if (!real_pread)  real_pread  = dlsym(RTLD_NEXT, "pread");
+    if (!real_write)  real_write  = dlsym(RTLD_NEXT, "write");
     if (!real_clock_gettime) real_clock_gettime = dlsym(RTLD_NEXT, "clock_gettime");
     if (!real_timer_settime) real_timer_settime = dlsym(RTLD_NEXT, "timer_settime");
 }
@@ -58,7 +62,7 @@ static void init_real_funcs(void) {
 // FD Tracking
 // ─────────────────────────────────────────────────────────
 
-typedef enum { FD_NONE, FD_ADC, FD_GPIO_CHIP, FD_GPIO_LINE } FdType;
+typedef enum { FD_NONE, FD_ADC, FD_GPIO_CHIP, FD_GPIO_LINE, FD_SPI } FdType;
 
 typedef struct {
     int    fd;
@@ -394,6 +398,35 @@ int timer_settime(timer_t id, int flags, const struct itimerspec *new, struct it
 }
 
 // ─────────────────────────────────────────────────────────
+// SPI and the steps that move the accelerometer
+// ─────────────────────────────────────────────────────────
+
+static int spi_used = 0;
+
+// Klipper sends with write() when it doesn't need the answer
+ssize_t write(int fd, const void *buf, size_t count) {
+    init_real_funcs();
+    if (spi_used) {
+        FakeFd *f = find_fake_fd(fd);
+        uint8_t data[16];
+        if (f && f->type == FD_SPI && count && count <= sizeof(data)) {
+            memcpy(data, buf, count);
+            accel_transfer(data, count, clk_mcu);
+            return count;
+        }
+    }
+    return real_write(fd, buf, count);
+}
+
+// The motors of X and Y: gpiochip1 and 2, line 0 is the step pin and line 1 the direction
+static void track_motor(int chip, int line, int value) {
+    static int forward[2];
+    if (chip < 1 || chip > 2 || line > 1) return;
+    if (line == 1) forward[chip - 1] = value;
+    else if (value && accel_measuring) accel_step(chip - 1, forward[chip - 1], clk_mcu);
+}
+
+// ─────────────────────────────────────────────────────────
 // open()
 // ─────────────────────────────────────────────────────────
 
@@ -432,6 +465,15 @@ int open(const char *path, int flags, ...) {
         if (!f) { real_close(fd); errno = ENOMEM; return -1; }
         f->chip = chip;
         if (hw_debug()) fprintf(stderr, "[fake_hw] open gpiochip%d -> fd %d\n", chip, fd);
+        return fd;
+    }
+
+    // SPI: /dev/spidevB.D, the only chip is the accelerometer
+    if (strcmp(path, "/dev/spidev1.0") == 0) {
+        int fd = make_dummy_fd();
+        if (fd < 0) return -1;
+        if (!alloc_fake_fd(fd, FD_SPI)) { real_close(fd); errno = ENOMEM; return -1; }
+        spi_used = 1;
         return fd;
     }
 
@@ -501,6 +543,14 @@ int ioctl(int fd, unsigned long request, ...) {
     FakeFd *f = find_fake_fd(fd);
     if (!f) return real_ioctl(fd, request, arg);
 
+    if (f->type == FD_SPI) {
+        if (request == SPI_IOC_MESSAGE(1)) {  // Klipper sends and receives in the same buffer
+            struct spi_ioc_transfer *transfer = arg;
+            accel_transfer((uint8_t *)(uintptr_t)transfer->rx_buf, transfer->len, clk_mcu);
+        }
+        return 0;
+    }
+
     // ── Chip-Info ────────────────────────────────────────
     if (request == GPIO_GET_CHIPINFO_IOCTL) {
         struct gpiochip_info *info = (struct gpiochip_info *)arg;
@@ -561,6 +611,7 @@ int ioctl(int fd, unsigned long request, ...) {
             snprintf(key, sizeof(key), "chip%d_gpio%d", f->chip, f->line_offsets[i]);
             if (hw_debug()) fprintf(stderr, "[fake_hw] ioctl SET %s = %d\n", key, data->values[i]);
             double t0 = hw_now_ms();
+            track_motor(f->chip, f->line_offsets[i], data->values[i]);
             write_value(key, data->values[i]);
             hw_report_slow("SET", key, t0);
         }

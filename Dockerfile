@@ -36,7 +36,8 @@ ARG KLIPPER_REF=9ef7a5b018ce7e5c35ea1a5f25ffe332d9bf9247
 RUN git clone --filter=blob:none --no-checkout ${KLIPPER_REPO} /home/printer/klipper \
     && git -C /home/printer/klipper checkout -q -B master ${KLIPPER_REF} \
     && uv venv -q /home/printer/klippy-env \
-    && uv pip install --no-cache -p /home/printer/klippy-env -r /home/printer/klipper/scripts/klippy-requirements.txt
+    && uv pip install --no-cache -p /home/printer/klippy-env -r /home/printer/klipper/scripts/klippy-requirements.txt \
+        numpy  # for SHAPER_CALIBRATE
 
 #### Build Firmware
 # Two firmwares, selected at runtime with MCU_TYPE: the Linux MCU (default) and the AVR

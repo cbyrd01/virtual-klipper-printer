@@ -70,6 +70,8 @@ Z has no endstop pin, and three more motors use these pins:
 | `Z2_STEP`, `Z2_DIR`, `Z2_ENABLE` | `stepper_z2` (back right) | `gpiochip8/gpio0` to `gpio2` |
 | `Z3_STEP`, `Z3_DIR`, `Z3_ENABLE` | `stepper_z3` (front right) | `gpiochip9/gpio0` to `gpio2` |
 
+The accelerometer is at `spi_bus: spidev1.0`. It is in the hook (`accelerometer.c`), not in Python.
+
 Reference implementation: [printer_simulator.py](./printer_simulator/printer_simulator.py)
 
 ## Optional Example Config Pins

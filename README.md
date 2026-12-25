@@ -93,7 +93,7 @@ longer moves on common CPUs (see #43); it is meant for special tests.
 | PRINTER_PROFILE | Printer | Config |
 |---|---|---|
 | `cartesian` (default) | 300 x 300 x 250 mm, endstops at 0 | `basic_cartesian_kinematics.cfg` |
-| `corexy` | 355 x 364 x 347 mm, similar to a Sovol SV08: X and Y home to the far end, Z homes with the probe, and four Z motors level the gantry with `QUAD_GANTRY_LEVEL` | `corexy_kinematics.cfg` |
+| `corexy` | 355 x 364 x 347 mm, similar to a Sovol SV08: X and Y home to the far end, Z homes with the probe, four Z motors level the gantry with `QUAD_GANTRY_LEVEL`, and an accelerometer measures resonances with `SHAPER_CALIBRATE` | `corexy_kinematics.cfg` |
 
 Both have a probe and an uneven bed, so `BED_MESH_CALIBRATE`, `PROBE_ACCURACY` and
 `PROBE_CALIBRATE` work. On first start `printer.cfg` includes the config of the selected profile.
@@ -129,7 +129,7 @@ The tests in `tests/` check the printer itself:
 
 ```bash
 uv run --no-project --with pytest pytest tests -m "not slow"
-uv run --no-project --with pytest pytest tests/test_corexy.py tests/test_probe.py  # with PRINTER_PROFILE=corexy
+uv run --no-project --with pytest pytest tests/test_corexy.py tests/test_probe.py tests/test_resonance.py  # with PRINTER_PROFILE=corexy
 ```
 
 A test suite for a Moonraker client needs three steps, on a computer and in a CI job:
@@ -200,6 +200,11 @@ Klipper and Moonraker are the real programs. These values of the hardware are ma
   the right of the nozzle, 10 mm behind it and triggers 2 mm above the bed, with a standard
   deviation of 0.002 mm.
 * The gantry of the CoreXY printer is up to 2.5 mm crooked when the simulator starts.
+* Its toolhead has an ADXL345 accelerometer and one resonance per axis: 58 Hz for X and 42 Hz for
+  Y, both with a damping ratio of 0.08 (`accelerometer.c`). The vibration is calculated from the
+  motor steps, so an input shaper reduces it. It is the same at every position and speed, there is
+  no second peak, and the belts don't differ. The noise is 40 mm/s² (standard deviation). Single
+  motor steps add up to about 1000 mm/s², because motors have no inertia here.
 * Motors have no inertia. They lose steps only at the end of an axis.
 
 ### Limits
