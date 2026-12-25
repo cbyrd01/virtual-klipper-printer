@@ -140,6 +140,25 @@ MOONRAKER_URL=http://127.0.0.1:7125 pytest path/to/live/tests
 ./vkp stop
 ```
 
+### Optional extras (VKP_EXTRAS)
+`VKP_EXTRAS` switches on parts of Moonraker that need more than a printer. Name one or more:
+
+| Extra | What it adds |
+|---|---|
+| `spoolman` | A real Spoolman at `http://127.0.0.1:7912` (`VKP_SPOOLMAN_PORT`). It starts without spools and makes no requests to the internet |
+| `mqtt` | A real Mosquitto broker at `127.0.0.1:1883` (`VKP_MQTT_PORT`), no password. Moonraker publishes Klipper's status below `virtual-printer/` and takes API requests |
+| `notifier` | Sends the events of a print to the topic `notifications` of the same broker |
+| `timelapse` | `TIMELAPSE_TAKE_FRAME` in a print takes a picture, and a video is made at the end |
+
+```bash
+VKP_EXTRAS=spoolman,mqtt,notifier,timelapse ./vkp reset
+docker compose -p vkp exec mqtt mosquitto_sub -v -t notifications   # watch the notifications
+```
+
+Like the profile, the extras are written into the config when the printer is new. After that, set the
+same `VKP_EXTRAS` for `./vkp start`, and change the includes in `moonraker.conf` to switch one on or off.
+`./vkp reset` also deletes Spoolman's data. `tests/test_extras.py` tests the extras that are on.
+
 ### Faults on demand
 `./vkp fault` makes the simulated hardware or a program fail. Klipper and Moonraker have to notice
 it themselves. It is an HTTP interface of its own on `127.0.0.1:7126` (`VKP_CONTROL_PORT`), so it

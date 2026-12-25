@@ -4,6 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 export COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml:docker-compose.local.yml
+# The containers of the extras, such as Spoolman, are compose profiles
+export COMPOSE_PROFILES="${VKP_EXTRAS:-}"
 PORT="${VKP_PORT:-7125}"
 
 case "${1:-}" in
@@ -12,10 +14,10 @@ case "${1:-}" in
     echo "Moonraker: http://127.0.0.1:${PORT}"
     ;;
   stop)   # keeps the printer's files, history and settings
-    docker compose stop
+    docker compose --profile '*' stop
     ;;
   reset)  # new printer: deletes the data volume, then starts
-    docker compose down --volumes
+    docker compose --profile '*' down --volumes
     exec ./vkp start
     ;;
   build)  # rebuild, e.g. MOONRAKER_REF=v0.11.0 ./vkp build

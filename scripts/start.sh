@@ -30,6 +30,9 @@ MCU_TYPE="${MCU_TYPE:-linux}"
 # Which printer it is: "cartesian" (default) or "corexy" (four Z motors, similar to a Sovol SV08)
 PRINTER_PROFILE="${PRINTER_PROFILE:-cartesian}"
 
+# Optional parts of Moonraker to switch on, separated by commas: spoolman, mqtt, notifier, timelapse
+VKP_EXTRAS="${VKP_EXTRAS:-}"
+
 function status_msg() {
   echo "###[$(date +%T)]: ${1}"
 }
@@ -52,7 +55,13 @@ function select_mcu_type() {
       exit 1
       ;;
   esac
-  status_msg "MCU_TYPE=${MCU_TYPE} PRINTER_PROFILE=${PRINTER_PROFILE}"
+  for extra in ${VKP_EXTRAS//,/ }; do
+    if [[ ! -f "${HOME}/example-configs/extras/${extra}.conf" ]]; then
+      status_msg "Unknown extra '${extra}' in VKP_EXTRAS"
+      exit 1
+    fi
+  done
+  status_msg "MCU_TYPE=${MCU_TYPE} PRINTER_PROFILE=${PRINTER_PROFILE} VKP_EXTRAS=${VKP_EXTRAS}"
   sudo mkdir -p /etc/supervisor/conf.d
   sudo cp "/etc/supervisor/supervisor-mcu-${MCU_TYPE}.conf" /etc/supervisor/conf.d/mcu.conf
 }
@@ -95,6 +104,9 @@ function copy_example_configs() {
       sed -i -e "s/^\[include addons\/basic_cartesian/#&/" -e "s/^#\(\[include addons\/corexy\)/\1/" \
         ~/printer_data/config/printer.cfg
     fi
+    for extra in ${VKP_EXTRAS//,/ }; do
+      sed -i "s/^#\(\[include extras\/${extra}.conf\]\)/\1/" ~/printer_data/config/moonraker.conf
+    done
     status_msg "OK!"
   fi
 }

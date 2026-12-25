@@ -9,9 +9,36 @@ services:
       - "127.0.0.1:${VKP_PORT:-7125}:7125"
       - "127.0.0.1:${VKP_WEBCAM_PORT:-8110}:8080"
       - "127.0.0.1:${VKP_CONTROL_PORT:-7126}:7126"
+    build:
+      args:
+        EXTRA_PACKAGES: ffmpeg
     environment:
       VKP_SEED: ${VKP_SEED:-1}
+      VKP_EXTRAS: ${VKP_EXTRAS:-}
     volumes: !override
       - printer_data:/home/printer/printer_data
+
+  # ./vkp starts these two when VKP_EXTRAS names one of their profiles
+  spoolman:
+    image: ghcr.io/donkie/spoolman:0.27.1@sha256:1ebb4f6a62c2e72a07f18b07ebfdbd96322f5bc2eb72570af3088f68d7c393b1
+    profiles: [spoolman]
+    environment:  # no requests to the internet
+      EXTERNAL_DB_URL: ""
+      SPOOLMAN_UPDATE_CHECK: "FALSE"
+    ports:
+      - "127.0.0.1:${VKP_SPOOLMAN_PORT:-7912}:8000"
+    volumes:
+      - spoolman_data:/home/app/.local/share/spoolman
+    networks:
+      - dev_net
+  mqtt:
+    image: eclipse-mosquitto:2.1.4-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
+    profiles: [mqtt, notifier]
+    command: mosquitto -c /mosquitto-no-auth.conf
+    ports:
+      - "127.0.0.1:${VKP_MQTT_PORT:-1883}:1883"
+    networks:
+      - dev_net
 volumes:
   printer_data:
+  spoolman_data:
