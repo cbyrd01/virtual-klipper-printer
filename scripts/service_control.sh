@@ -49,11 +49,13 @@ UNITS=($@)
 
 case "$COMMAND" in
 show)
+  # Moonraker asks for all services every 2 s, and supervisorctl is slow to start: call it once
+  STATUS="$(sudo /usr/bin/supervisorctl status)"
   for UNIT in "${UNITS[@]}"; do
     PROGRAM="$UNIT"
     # "klipper" is the whole Klipper stack (see list-units), its state is klippy's
     [ "$UNIT" = "klipper" ] && PROGRAM="klipper_klippy"
-    UNIT_STATE=$(sudo /usr/bin/supervisorctl status "$PROGRAM" | awk '{print tolower($2)}')
+    UNIT_STATE=$(awk -v program="$PROGRAM" '$1==program {print tolower($2)}' <<<"$STATUS")
 
     for PROPERTY in "${PROPERTIES[@]}"; do
       case "$PROPERTY" in

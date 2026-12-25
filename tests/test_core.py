@@ -109,3 +109,10 @@ def test_moonraker_restart(printer):
     printer.post("/server/restart")
     time.sleep(1)
     wait_for(lambda: printer.state() == "ready", 30, "Moonraker with Klipper connected")
+
+
+def test_service_states(printer):
+    services = printer.get("/machine/system_info")["system_info"]["service_state"]
+    assert set(services) >= {"klipper", "klipper_mcu", "moonraker", "webcamd"}
+    for name, state in services.items():
+        assert state == {"active_state": "active", "sub_state": "running"}, name
