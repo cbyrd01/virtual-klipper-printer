@@ -14,7 +14,7 @@ class Axis(PinHandler):
     enable_pin: gpiochip1/gpio2
     endstop_pin: ^gpiochip1/gpio3
 
-    microsteps: 1
+    microsteps: 16
     rotation_distance: 40
     position_endstop: 0
     position_max: 300
@@ -36,6 +36,7 @@ class Axis(PinHandler):
         endstop_pos: float,
         distance_mm_per_rotation: float = 40,
         full_steps_per_rotation: int = 200,
+        microsteps: int = 16,
     ):
         self.name = name
         self.position = position
@@ -49,7 +50,7 @@ class Axis(PinHandler):
         self.direction = 0
         self.enabled = True
         self.distance_mm_per_rotation = distance_mm_per_rotation
-        self.full_steps_per_rotation = full_steps_per_rotation
+        self.steps_per_rotation = full_steps_per_rotation * microsteps
 
     def update_position(self, value: float) -> None:
         self.position = value
@@ -71,7 +72,7 @@ class Axis(PinHandler):
         elif key == self.step_pin:
             if self.enabled and value == 1:
                 direction_multiplier = 1 if self.direction else -1
-                step_size = self.distance_mm_per_rotation / self.full_steps_per_rotation
+                step_size = self.distance_mm_per_rotation / self.steps_per_rotation
                 new_position = self.position + direction_multiplier * step_size
                 self.update_position(max(self.min_pos, min(self.max_pos, new_position)))
         elif key == self.dir_pin:
