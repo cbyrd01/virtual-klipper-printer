@@ -147,7 +147,7 @@ After a shutdown Klipper needs `FIRMWARE_RESTART`, as on a real printer. A resta
 `klipper` service ends all faults of the hardware.
 
 ### Limits
-* The host or VM runs the simulated MCU late now and then. Its clock then waits, at most 100 ms
+* The host or VM runs the simulated MCU late now and then. Its clock then waits, at most 300 ms
   behind real time, and `/tmp/klipper_mcu*` in the container says once a minute how much. Longer
   delays, such as a computer that sleeps, shut Klipper down with "Rescheduled timer in the past".
   `FIRMWARE_RESTART` or `./vkp reset` brings it back.

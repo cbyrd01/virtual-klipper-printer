@@ -301,12 +301,14 @@ static void write_value(const char *key, int value) {
 // It then runs 1/CATCH_UP faster until it is level with CLOCK_MONOTONIC again.
 //
 // The clock never falls more than MAX_BEHIND_NS behind. Longer delays, such as a paused container
-// or a sleeping computer, reach Klipper as they are and its own checks shut the printer down.
+// or a sleeping computer, are logged and reach Klipper, and its own checks shut the printer down.
+// A Mac with Docker Desktop stands still for more than 100 ms now and then. With this limit Klippy
+// still follows the clock after 300 ms, but no longer reliably after 600 ms.
 // Every minute the log says how often and how long the clock was held.
 #define NS 1000000000LL
 #define MAX_LATE_NS 400000LL       // must stay well below the 1 ms that Klipper tolerates
 #define CATCH_UP 8
-#define MAX_BEHIND_NS 100000000LL  // Klipper's own limit for "Rescheduled timer in the past"
+#define MAX_BEHIND_NS 300000000LL
 #define REPORT_NS (60 * NS)
 static int64_t clk_real = 0;       // CLOCK_MONOTONIC at the last reading, 0 until the MCU starts
 static int64_t clk_mcu = 0;        // the MCU time given for it
@@ -341,7 +343,11 @@ int clock_gettime(clockid_t id, struct timespec *ts) {
     int64_t now = clk_mcu + elapsed + (elapsed / CATCH_UP < behind ? elapsed / CATCH_UP : behind);
     // The MCU sleeps until the deadline. Without one it is busy and reads the clock all the time.
     int64_t latest = (clk_deadline > clk_mcu ? clk_deadline : clk_mcu) + MAX_LATE_NS;
-    if (latest < real - MAX_BEHIND_NS) latest = real - MAX_BEHIND_NS;
+    if (latest < real - MAX_BEHIND_NS) {
+        fprintf(stderr, "[fake_hw] host held up the MCU for %.1f ms, too long to hide\n",
+                (real - latest) / 1e6);
+        latest = real - MAX_BEHIND_NS;
+    }
     if (now > latest) {
         count_hold(now - latest, real - latest);
         now = latest;
