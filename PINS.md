@@ -52,10 +52,12 @@ This table reflects the default includes in [example-configs/printer.cfg](./exam
 | `E0_TEMP` | `extruder` `sensor_pin` | `analog1` | `analog1` | `Extruder(name="extruder").sensor_pin` | `PA7` |
 | `BED_HEATER` | `heater_bed` `heater_pin` | `gpiochip0/gpio0` | `chip0_gpio0` | `Heatbed(name="heatbed").heater_pin` | `PD4` |
 | `BED_TEMP` | `heater_bed` `sensor_pin` | `analog0` | `analog0` | `Heatbed(name="heatbed").sensor_pin` | `PA6` |
-| `FAN_PART` | `fan` `pin` | `gpiochip6/gpio0` | `chip6_gpio0` | `OutputPin(name="fan").pin` | `PB4` |
-| `FAN_HEATER` | `heater_fan` `pin` | `gpiochip6/gpio1` | `chip6_gpio1` | `OutputPin(name="heater_fan").pin` | `PB5` |
-| `FAN_CONTROLLER` | `controller_fan` `pin` | `gpiochip6/gpio2` | `chip6_gpio2` | `OutputPin(name="controller_fan").pin` | `PB6` |
-| `FILAMENT_SENSOR` | `filament_motion_sensor runout_sensor` `switch_pin` | `gpiochip6/gpio3` | `chip6_gpio3` | `InputPin(name="filament_sensor").pin` | `PC1` |
+| `FAN_PART` | `fan` `pin` | `gpiochip6/gpio0` | `chip6_gpio0` | `Fan(name="fan").pin` | `PB4` |
+| `FAN_HEATER` | `heater_fan` `pin` | `gpiochip6/gpio1` | `chip6_gpio1` | `Fan(name="heater_fan").pin` | `PB5` |
+| `FAN_CONTROLLER` | `controller_fan` `pin` | `gpiochip6/gpio2` | `chip6_gpio2` | `Fan(name="controller_fan").pin` | `PB6` |
+| `FAN_PART_TACH` | `fan` `tachometer_pin` | `gpiochip6/gpio5` | `chip6_gpio5` | `Fan(name="fan").tachometer_pin` | none |
+| `FAN_HEATER_TACH` | `heater_fan` `tachometer_pin` | `gpiochip6/gpio6` | `chip6_gpio6` | `Fan(name="heater_fan").tachometer_pin` | none |
+| `FILAMENT_SENSOR` | `filament_motion_sensor runout_sensor` `switch_pin` | `gpiochip6/gpio3` | `chip6_gpio3` | `FilamentSensor(name="filament_sensor").pin` | `PC1` |
 | `OUTPUT_PIN` | `output_pin output_pin` `pin` | `gpiochip6/gpio4` | `chip6_gpio4` | `OutputPin(name="output_pin").pin` | `PC0` |
 
 Reference implementation: [printer_simulator.py](./printer_simulator/printer_simulator.py)

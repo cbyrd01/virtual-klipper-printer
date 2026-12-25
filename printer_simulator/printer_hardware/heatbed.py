@@ -1,6 +1,6 @@
 from .heater import Heater
 from .pin_handler import PinHandler
-from .thermals import ThermalMass
+from .thermals import SensorNoise, ThermalMass
 
 
 class Heatbed(PinHandler):
@@ -23,11 +23,13 @@ class Heatbed(PinHandler):
 
     """
 
-    def __init__(self, name: str, heater_pin: str, sensor_pin: str):
+    def __init__(self, name: str, heater_pin: str, sensor_pin: str, seed: str):
         self.name = name
         self.heater_pin = heater_pin
         self.sensor_pin = sensor_pin
-        self.heater = Heater(ThermalMass(mass_kg=0.2, heating_power_watts=500))
+        self.heater = Heater(
+            ThermalMass(mass_kg=0.2, heating_power_watts=500), SensorNoise(seed, name)
+        )
 
     def get_name(self) -> str:
         return self.name

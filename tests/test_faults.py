@@ -90,6 +90,16 @@ def test_filament_runout_pauses_the_print(printer, cause, tmp_path):
     assert not printer.status("filament_motion_sensor runout_sensor")["filament_detected"]
 
 
+def test_stalled_fan(printer, cause):
+    printer.gcode("M106 S255")
+    fan = lambda: printer.status("fan")  # noqa: E731
+    wait_for(lambda: fan()["rpm"] > 4500, 15, "full speed")
+    cause("fan/stalled")
+    wait_for(lambda: fan()["rpm"] == 0, 15, "standstill")
+    assert fan()["speed"] == 1
+    printer.gcode("M107")
+
+
 def test_mcu_hangs(printer, cause):
     cause("mcu/hang")
     wait_for(lambda: printer.state() == "shutdown", 20, "shutdown")

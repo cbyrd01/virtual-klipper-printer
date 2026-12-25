@@ -67,6 +67,7 @@ typedef struct {
     int    chip;                         // GPIO: Chip Number
     int    line_offsets[GPIOHANDLES_MAX]; // GPIO Line: which Pins
     int    num_lines;
+    double edges, edges_ms;               // GPIO Line: position in a square wave and its time
 } FakeFd;
 
 static FakeFd fake_fds[MAX_FAKE_FDS];
@@ -277,6 +278,16 @@ static int read_value(const char *key, int fallback) {
         hw_poll(SOCKET_TIMEOUT_MS);
     }
     return i >= 0 ? hw_cache[i].value : fallback;
+}
+
+// 0 and 1 are the level of a pin. A higher value is a square wave with that many edges per second,
+// for a tachometer: the server can't push single edges that fast.
+static int gpio_level(FakeFd *line, int value) {
+    double now = hw_now_ms(), elapsed = now - line->edges_ms;
+    line->edges_ms = now;
+    if (value < 2) return value;
+    line->edges += value * elapsed / 1e3;
+    return (int64_t)line->edges & 1;
 }
 
 static void write_value(const char *key, int value) {
@@ -535,7 +546,7 @@ int ioctl(int fd, unsigned long request, ...) {
             char key[32];
             snprintf(key, sizeof(key), "chip%d_gpio%d", f->chip, f->line_offsets[i]);
             double t0 = hw_now_ms();
-            data->values[i] = read_value(key, 0) ? 1 : 0;
+            data->values[i] = gpio_level(f, read_value(key, 0));
             hw_report_slow("GET", key, t0);
             if (hw_debug()) fprintf(stderr, "[fake_hw] ioctl GET %s = %d\n", key, data->values[i]);
         }

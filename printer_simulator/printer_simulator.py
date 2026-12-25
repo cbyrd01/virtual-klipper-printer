@@ -1,5 +1,8 @@
+import os
+
 from printer_hardware.axis import Axis
 from printer_hardware.control import Control
+from printer_hardware.fan import Fan
 from printer_hardware.filament_sensor import FilamentSensor
 from printer_hardware.heatbed import Heatbed
 from printer_hardware.heater import Heater
@@ -9,6 +12,8 @@ from printer_hardware.process_faults import KlipperFault, McuFault, MoonrakerFau
 from printer_hardware.server import FakeHardwareServer
 from printer_hardware.single_extruder import Extruder
 from printer_hardware.state_io import STATE_FILE_PATH
+
+SEED = os.environ.get("VKP_SEED") or "1"  # of the sensor noise
 
 axis = [
     Axis(
@@ -45,7 +50,9 @@ axis = [
         endstop_pos=0,
     ),
 ]
-heatbed = Heatbed(name="heatbed", heater_pin="chip0_gpio0", sensor_pin="analog0")
+heatbed = Heatbed(name="heatbed", heater_pin="chip0_gpio0", sensor_pin="analog0", seed=SEED)
+part_fan = Fan(name="fan", pin="chip6_gpio0", tachometer_pin="chip6_gpio5")
+heater_fan = Fan(name="heater_fan", pin="chip6_gpio1", tachometer_pin="chip6_gpio6")
 extruder = Extruder(
     name="extruder",
     step_pin="chip4_gpio0",
@@ -53,13 +60,15 @@ extruder = Extruder(
     enable_pin="chip4_gpio2",
     heater_pin="chip4_gpio3",
     sensor_pin="analog1",
+    part_fan=part_fan,
+    seed=SEED,
 )
 filament_sensor = FilamentSensor(name="filament_sensor", pin="chip6_gpio3", extruder=extruder)
 io_pins: list[PinHandler] = [
     filament_sensor,
-    OutputPin(name="fan", pin="chip6_gpio0"),
-    OutputPin(name="heater_fan", pin="chip6_gpio1"),
-    OutputPin(name="controller_fan", pin="chip6_gpio2"),
+    part_fan,
+    heater_fan,
+    Fan(name="controller_fan", pin="chip6_gpio2"),
     OutputPin(name="output_pin", pin="chip6_gpio4"),
 ]
 
@@ -71,6 +80,8 @@ def make_control() -> Control:
         control.add(f"{name}_heater", heater.set_heater_fault, Heater.HEATER_FAULTS)
     for letter, component in zip("xyz", axis, strict=True):
         control.add(f"endstop_{letter}", component.set_endstop_fault, ("triggered", "open"))
+    for fan in (part_fan, heater_fan):
+        control.add(fan.name, fan.set_fault, ("stalled",))
     control.add("filament", filament_sensor.set_fault, ("runout",))
     for name, fault in (
         ("mcu", McuFault()),

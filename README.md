@@ -132,6 +132,7 @@ also works while Moonraker doesn't.
 | `extruder_heater`, `heater_bed_heater` | `dead` | Shutdown when heating, "not heating at expected rate" |
 | | `stuck_on` | Heats without a target until "ADC out of range" |
 | `endstop_x`, `endstop_y`, `endstop_z` | `open`, `triggered` | Homing fails with "No trigger", or ends at once |
+| `fan`, `heater_fan` | `stalled` | The fan has power but reports 0 rpm |
 | `filament` | `runout` | The runout sensor pauses the print |
 | `mcu` | `hang` | Shutdown, "Lost communication with MCU" |
 | `klipper` | `shutdown`, `stopped` | Emergency stop, or no Klipper at all |
@@ -145,6 +146,17 @@ also works while Moonraker doesn't.
 
 After a shutdown Klipper needs `FIRMWARE_RESTART`, as on a real printer. A restart of the
 `klipper` service ends all faults of the hardware.
+
+### What the simulated hardware does
+Klipper and Moonraker are the real programs. These values of the hardware are made up:
+
+* Heaters: 100 W for the nozzle and 500 W for the bed, room temperature 20 °C. The part fan and the
+  extruded filament cool the nozzle.
+* Temperature readings have noise with a standard deviation of 0.1 °C. It repeats with the same
+  `VKP_SEED` (default 1), counted from the start of the simulator.
+* The part fan and the hotend fan turn at up to 5000 rpm and need about 2 s to get there. Klipper
+  measures the speed from a tachometer.
+* The filament sensor moves with the extruder.
 
 ### Limits
 * The host or VM runs the simulated MCU late now and then. Its clock then waits, at most 300 ms

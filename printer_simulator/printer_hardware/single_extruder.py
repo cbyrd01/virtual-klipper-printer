@@ -1,12 +1,13 @@
+from .fan import Fan
 from .heater import Heater
 from .pin_handler import PinHandler
-from .thermals import ThermalMass
+from .thermals import SensorNoise, ThermalMass
 
 
 class Extruder(PinHandler):
     """
     Simulates a single extruder with a thermal mass. Temperature is updated based on heater state and cooling over time.
-    Extrusion and according cooling isn't implemented
+    The part fan and the extruded filament cool it.
 
     Sample Config:
         [adc_temperature extruder_adc]
@@ -37,6 +38,8 @@ class Extruder(PinHandler):
         enable_pin: str,
         heater_pin: str,
         sensor_pin: str,
+        part_fan: Fan,
+        seed: str,
         mm_per_step: float = 33.683 / 200,
     ):
         self.name = name
@@ -50,7 +53,8 @@ class Extruder(PinHandler):
         self.filament_mm = 0.0  # moved in either direction
         self.mm_per_step = mm_per_step
         self.heater = Heater(
-            ThermalMass(mass_kg=0.005, heating_power_watts=100)
+            ThermalMass(mass_kg=0.005, heating_power_watts=100, air_flow=part_fan.speed),
+            SensorNoise(seed, name),
         )  # Simulate 5g of water as thermal mass for the extruder (this is just a rough estimate for simulation purposes)
 
     def get_name(self) -> str:
@@ -70,6 +74,8 @@ class Extruder(PinHandler):
         elif key == self.step_pin:
             if self.enabled and value == 1:
                 self.filament_mm += self.mm_per_step
+                if self.direction:
+                    self.heater.thermal_mass.extrude(self.mm_per_step)
         elif key == self.dir_pin:
             self.direction = value
         elif key == self.heater_pin:
