@@ -108,6 +108,8 @@ RUN cd /home/printer/printer_simulator && make
 ## --------- This is the runner image
 
 FROM ${BASE_IMAGE} AS runner
+# More Debian packages, for example ffmpeg (434 MB), which moonraker-timelapse needs for videos
+ARG EXTRA_PACKAGES=
 RUN apt-get update && apt-get install -y \
     --no-install-recommends \
     --no-install-suggests \
@@ -122,6 +124,9 @@ RUN apt-get update && apt-get install -y \
     libjpeg-dev \
     curl \
     iproute2 \
+    ### moonraker-timelapse \
+    wget \
+    ${EXTRA_PACKAGES} \
     ### klipper c_helper.so dependencies \
     gcc \
     ### clean up \
