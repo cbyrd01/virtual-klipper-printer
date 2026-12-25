@@ -49,8 +49,12 @@ class Axis(PinHandler):
         self.enable_pin = enable_pin
         self.direction = 0
         self.enabled = True
+        self.endstop_fault: str | None = None
         self.distance_mm_per_rotation = distance_mm_per_rotation
         self.steps_per_rotation = full_steps_per_rotation * microsteps
+
+    def set_endstop_fault(self, mode: str | None) -> None:
+        self.endstop_fault = mode
 
     def update_position(self, value: float) -> None:
         self.position = value
@@ -82,6 +86,8 @@ class Axis(PinHandler):
 
     def get(self, key: str) -> int:
         if key == self.endstop_pin:
+            if self.endstop_fault:
+                return 1 if self.endstop_fault == "triggered" else 0
             return 1 if self.position <= self.endstop_pos else 0
         print(f"[{self.name}] unknown pin: {key}")
         return 0

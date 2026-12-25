@@ -54,9 +54,13 @@ class Printer:
     def upload(self, path: Path):
         boundary = uuid.uuid4().hex
         body = (
-            f"--{boundary}\r\nContent-Disposition: form-data; "
-            f'name="file"; filename="{path.name}"\r\n\r\n'
-        ).encode() + path.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
+            (
+                f"--{boundary}\r\nContent-Disposition: form-data; "
+                f'name="file"; filename="{path.name}"\r\n\r\n'
+            ).encode()
+            + path.read_bytes()
+            + f"\r\n--{boundary}--\r\n".encode()
+        )
         headers = {"Content-Type": f"multipart/form-data; boundary={boundary}"}
         self.request("POST", "/server/files/upload", data=body, headers=headers)
 

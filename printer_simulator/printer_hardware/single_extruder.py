@@ -1,5 +1,6 @@
+from .heater import Heater
 from .pin_handler import PinHandler
-from .thermals import ThermalMass, calc_adc_value
+from .thermals import ThermalMass
 
 
 class Extruder(PinHandler):
@@ -36,6 +37,7 @@ class Extruder(PinHandler):
         enable_pin: str,
         heater_pin: str,
         sensor_pin: str,
+        mm_per_step: float = 33.683 / 200,
     ):
         self.name = name
         self.step_pin = step_pin
@@ -45,9 +47,10 @@ class Extruder(PinHandler):
         self.sensor_pin = sensor_pin
         self.direction = 0
         self.enabled = True
-        self.heater_enabled = False
-        self.thermal_mass = ThermalMass(
-            mass_kg=0.005, heating_power_watts=100
+        self.filament_mm = 0.0  # moved in either direction
+        self.mm_per_step = mm_per_step
+        self.heater = Heater(
+            ThermalMass(mass_kg=0.005, heating_power_watts=100)
         )  # Simulate 5g of water as thermal mass for the extruder (this is just a rough estimate for simulation purposes)
 
     def get_name(self) -> str:
@@ -65,21 +68,18 @@ class Extruder(PinHandler):
         if key == self.enable_pin:
             self.enabled = bool(value)
         elif key == self.step_pin:
-            # simulate extrusion by changing the thermal mass temperature based on steps
-            pass
+            if self.enabled and value == 1:
+                self.filament_mm += self.mm_per_step
         elif key == self.dir_pin:
             self.direction = value
         elif key == self.heater_pin:
-            self.heater_enabled = bool(value)
-            self.thermal_mass.set_heater(
-                self.heater_enabled
-            )  # Turn on/off the heater based on the value of the heater pin
+            self.heater.set_pin(bool(value))
         else:
             print(f"[{self.name}] unknown pin: {key}")
 
     def get(self, key: str) -> int:
         if key == self.sensor_pin:
-            return calc_adc_value(self.thermal_mass.get())
+            return self.heater.adc_value()
         print(f"[{self.name}] unknown pin: {key}")
         return 0
 
@@ -88,6 +88,7 @@ class Extruder(PinHandler):
             "type": "extruder",
             "enabled": self.enabled,
             "direction": self.direction,
-            "heater_enabled": self.heater_enabled,
-            "temperature_c": self.thermal_mass.get(),
+            "heater_enabled": self.heater.pin_on,
+            "temperature_c": self.heater.thermal_mass.get(),
+            "filament_mm": self.filament_mm,
         }

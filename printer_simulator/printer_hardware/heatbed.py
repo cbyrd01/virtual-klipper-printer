@@ -1,5 +1,6 @@
+from .heater import Heater
 from .pin_handler import PinHandler
-from .thermals import ThermalMass, calc_adc_value
+from .thermals import ThermalMass
 
 
 class Heatbed(PinHandler):
@@ -26,8 +27,7 @@ class Heatbed(PinHandler):
         self.name = name
         self.heater_pin = heater_pin
         self.sensor_pin = sensor_pin
-        self.enabled = False
-        self.thermal_mass = ThermalMass(mass_kg=0.2, heating_power_watts=500)
+        self.heater = Heater(ThermalMass(mass_kg=0.2, heating_power_watts=500))
 
     def get_name(self) -> str:
         return self.name
@@ -42,20 +42,19 @@ class Heatbed(PinHandler):
 
     def set(self, key: str, value: int) -> None:
         if key == self.heater_pin:
-            self.enabled = bool(value)
-            self.thermal_mass.set_heater(self.enabled)
+            self.heater.set_pin(bool(value))
         else:
             print(f"[{self.name}] unknown pin: {key}")
 
     def get(self, key: str) -> int:
         if key == self.sensor_pin:
-            return calc_adc_value(self.thermal_mass.get())  # Simulate temperature as ADC value
+            return self.heater.adc_value()  # Simulate temperature as ADC value
         print(f"[{self.name}] unknown pin: {key}")
         return 0
 
     def state(self) -> dict[str, float | bool | str]:
         return {
             "type": "heatbed",
-            "enabled": self.enabled,
-            "temperature_c": self.thermal_mass.get(),
+            "enabled": self.heater.pin_on,
+            "temperature_c": self.heater.thermal_mass.get(),
         }

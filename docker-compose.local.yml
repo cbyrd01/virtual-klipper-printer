@@ -8,6 +8,7 @@ services:
     ports: !override
       - "127.0.0.1:${VKP_PORT:-7125}:7125"
       - "127.0.0.1:${VKP_WEBCAM_PORT:-8110}:8080"
+      - "127.0.0.1:${VKP_CONTROL_PORT:-7126}:7126"
     volumes: !override
       - printer_data:/home/printer/printer_data
 volumes:

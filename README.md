@@ -121,6 +121,31 @@ MOONRAKER_URL=http://127.0.0.1:7125 pytest path/to/live/tests
 ./vkp stop
 ```
 
+### Faults on demand
+`./vkp fault` makes the simulated hardware or a program fail. Klipper and Moonraker have to notice
+it themselves. It is an HTTP interface of its own on `127.0.0.1:7126` (`VKP_CONTROL_PORT`), so it
+also works while Moonraker doesn't.
+
+| Fault | Modes | What happens |
+|---|---|---|
+| `extruder_sensor`, `heater_bed_sensor` | `open`, `short` | Shutdown, "ADC out of range" |
+| `extruder_heater`, `heater_bed_heater` | `dead` | Shutdown when heating, "not heating at expected rate" |
+| | `stuck_on` | Heats without a target until "ADC out of range" |
+| `endstop_x`, `endstop_y`, `endstop_z` | `open`, `triggered` | Homing fails with "No trigger", or ends at once |
+| `filament` | `runout` | The runout sensor pauses the print |
+| `mcu` | `hang` | Shutdown, "Lost communication with MCU" |
+| `klipper` | `shutdown`, `stopped` | Emergency stop, or no Klipper at all |
+| `moonraker` | `slow`, `hang`, `stopped` | Answers take up to 2 s, never come, or connections fail |
+
+```bash
+./vkp fault                       # list
+./vkp fault extruder_sensor/open  # the same as: curl -X POST http://127.0.0.1:7126/faults/extruder_sensor/open
+./vkp fault end                   # end all faults
+```
+
+After a shutdown Klipper needs `FIRMWARE_RESTART`, as on a real printer. A restart of the
+`klipper` service ends all faults of the hardware.
+
 ### Limits
 * The host or VM runs the simulated MCU late now and then. Its clock then waits, at most 100 ms
   behind real time, and `/tmp/klipper_mcu*` in the container says once a minute how much. Longer
