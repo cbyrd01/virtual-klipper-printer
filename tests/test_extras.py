@@ -71,10 +71,10 @@ def test_timelapse_makes_a_video(printer, needs, tmp_path):
 
     def videos():
         files = printer.get("/server/files/list", root="timelapse")
-        return {f["path"]: f["size"] for f in files if f["path"].endswith(".mp4")}
+        return {(f["path"], f["modified"]) for f in files if f["path"].endswith(".mp4")}
 
     before = videos()
     print_file(printer, tmp_path, "G28\n" + "G4 P1000\nTIMELAPSE_TAKE_FRAME\n" * 5 + "G4 P1000\n")
-    wait_for(lambda: videos().keys() - before.keys(), 90, "video")
+    wait_for(lambda: videos() - before, 90, "video")
     # Five frames, and by default the video shows the last one five more times
     assert printer.get("/machine/timelapse/lastframeinfo")["framecount"] == 10
